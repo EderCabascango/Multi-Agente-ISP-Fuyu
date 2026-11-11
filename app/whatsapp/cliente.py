@@ -1,0 +1,108 @@
+"""Clientes para enviar mensajes: Meta (real), simulado (tests y /simular) y consola (dev sin credenciales)."""
+
+import logging
+import time
+import uuid
+from functools import lru_cache
+from typing import Protocol
+
+import httpx
+
+from app.config import get_settings
+from app.whatsapp.mensajes import Saliente
+
+log = logging.getLogger(__name__)
+
+_REINTENTABLES = {429, 500, 502, 503, 504}
+
+
+class ErrorWhatsApp(Exception):
+    def __init__(self, status: int, detalle: str):
+        super().__init__(f"WhatsApp respondió {status}: {detalle}")
+        self.status = status
+        self.detalle = detalle
+
+
+class ClienteWhatsApp(Protocol):
+    def enviar(self, telefono: str, mensaje: Saliente) -> str | None:
+        """Envía el mensaje y devuelve el id que asigna WhatsApp (wamid)."""
+        ...
+
+    def marcar_leido(self, message_id: str) -> None: ...
+
+
+class ClienteMeta:
+    def __init__(
+        self,
+        token: str,
+        phone_number_id: str,
+        version: str = "v23.0",
+        http: httpx.Client | None = None,
+        reintentos: int = 2,
+        espera_base: float = 0.5,
+    ):
+        self._token = token
+        self.url = f"https://graph.facebook.com/{version}/{phone_number_id}/messages"
+        self._http = http or httpx.Client(timeout=15)
+        self.reintentos = reintentos
+        self.espera_base = espera_base
+
+    def _post(self, payload: dict) -> dict:
+        headers = {"Authorization": f"Bearer {self._token}"}
+        for intento in range(self.reintentos + 1):
+            ultimo = intento == self.reintentos
+            try:
+                r = self._http.post(self.url, json=payload, headers=headers)
+            except httpx.TransportError as e:
+                if ultimo:
+                    raise ErrorWhatsApp(0, f"error de red: {e}") from e
+            else:
+                if r.status_code not in _REINTENTABLES or ultimo:
+                    if r.is_error:
+                        raise ErrorWhatsApp(r.status_code, r.text[:500])
+                    return r.json()
+            time.sleep(self.espera_base * 2**intento)
+        raise AssertionError("inalcanzable")
+
+    def enviar(self, telefono: str, mensaje: Saliente) -> str | None:
+        datos = self._post(mensaje.a_payload(telefono))
+        mensajes = datos.get("messages") or [{}]
+        return mensajes[0].get("id")
+
+    def marcar_leido(self, message_id: str) -> None:
+        self._post({"messaging_product": "whatsapp", "status": "read", "message_id": message_id})
+
+
+class ClienteSimulado:
+    """Guarda lo que se habría enviado, sin llamar a Meta."""
+
+    def __init__(self):
+        self.enviados: list[tuple[str, Saliente]] = []
+        self.leidos: list[str] = []
+
+    def enviar(self, telefono: str, mensaje: Saliente) -> str | None:
+        self.enviados.append((telefono, mensaje))
+        return f"sim-{uuid.uuid4().hex}"
+
+    def marcar_leido(self, message_id: str) -> None:
+        self.leidos.append(message_id)
+
+    def textos(self) -> list[str]:
+        return [m.legible() for _, m in self.enviados]
+
+
+class ClienteConsola(ClienteSimulado):
+    """Para dev sin credenciales de Meta: escribe en el log lo que se enviaría."""
+
+    def enviar(self, telefono: str, mensaje: Saliente) -> str | None:
+        log.info("[WhatsApp simulado → %s]\n%s", telefono, mensaje.legible())
+        return super().enviar(telefono, mensaje)
+
+
+@lru_cache
+def get_cliente() -> ClienteWhatsApp:
+    s = get_settings()
+    if s.whatsapp_configurado:
+        return ClienteMeta(s.whatsapp_token, s.whatsapp_phone_number_id, s.whatsapp_api_version)
+    log.warning("WhatsApp sin configurar: los mensajes salientes solo se escriben en el log")
+    return ClienteConsola()

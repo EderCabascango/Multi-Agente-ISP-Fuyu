@@ -16,6 +16,11 @@ os.environ.update(
     ANTICIPACION_MIN_HORAS="3",
     MEET_BASE_URL="https://meet.jit.si",
     MEET_PREFIJO="fuyu",
+    PAIS_TELEFONO="593",
+    WHATSAPP_TOKEN="",
+    WHATSAPP_PHONE_NUMBER_ID="123456789",
+    WHATSAPP_APP_SECRET="secreto-de-test",
+    WHATSAPP_VERIFY_TOKEN="verificar-de-test",
 )
 
 import pytest  # noqa: E402
@@ -28,6 +33,7 @@ from app.db import get_engine, get_sessionmaker  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import HorarioBase, Lead  # noqa: E402
 from app.tiempo import local, obtener_ahora  # noqa: E402
+from app.whatsapp.cliente import ClienteSimulado, get_cliente  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[1]
 
@@ -61,7 +67,7 @@ def limpiar():
     yield
     with get_engine().begin() as conn:
         # DELETE en vez de TRUNCATE: con tablas pequeñas es mucho más rápido (sobre todo en Docker/Windows).
-        for tabla in ("citas", "bloqueos", "leads", "horarios_base"):
+        for tabla in ("mensajes", "citas", "bloqueos", "leads", "horarios_base"):
             conn.execute(text(f"DELETE FROM {tabla}"))
 
 
@@ -85,6 +91,15 @@ def client(reloj):
     with TestClient(app) as c:
         c.headers["X-API-Key"] = "clave-admin-de-test"
         yield c
+
+
+@pytest.fixture
+def cliente_wa():
+    """Reemplaza el cliente de WhatsApp por uno que solo guarda lo enviado."""
+    c = ClienteSimulado()
+    app.dependency_overrides[get_cliente] = lambda: c
+    yield c
+    app.dependency_overrides.pop(get_cliente, None)
 
 
 @pytest.fixture

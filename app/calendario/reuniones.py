@@ -1,37 +1,31 @@
 """Generador de links de reunión, detrás de una interfaz para poder cambiar Jitsi por Zoom o Daily."""
 
-import re
 import secrets
 import string
-import unicodedata
 from typing import Protocol
 
 from app.config import get_settings
 
 
 class GeneradorLinks(Protocol):
-    def generar(self, referencia: str) -> str:
-        """Devuelve una URL única de reunión. `referencia` suele ser el nombre del lead."""
+    def generar(self) -> str:
+        """Devuelve una URL única de reunión. No debe incluir datos del cliente."""
         ...
 
 
-def slugify(texto: str, largo_max: int = 30) -> str:
-    texto = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode()
-    texto = re.sub(r"[^a-z0-9]+", "-", texto.lower()).strip("-")
-    return texto[:largo_max].strip("-")
-
-
 class JitsiGenerador:
+    """https://meet.jit.si/fuyu-<12 caracteres aleatorios>. Sin el nombre del cliente en la URL."""
+
     _alfabeto = string.ascii_lowercase + string.digits
+    largo = 12  # 36^12 ≈ 4,7·10^18 combinaciones: imposible de adivinar
 
     def __init__(self, base_url: str = "https://meet.jit.si", prefijo: str = "fuyu"):
         self.base_url = base_url.rstrip("/")
         self.prefijo = prefijo
 
-    def generar(self, referencia: str) -> str:
-        slug = slugify(referencia or "") or "reunion"
-        aleatorio = "".join(secrets.choice(self._alfabeto) for _ in range(10))
-        return f"{self.base_url}/{self.prefijo}-{slug}-{aleatorio}"
+    def generar(self) -> str:
+        codigo = "".join(secrets.choice(self._alfabeto) for _ in range(self.largo))
+        return f"{self.base_url}/{self.prefijo}-{codigo}"
 
 
 def get_generador() -> GeneradorLinks:

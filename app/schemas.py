@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PlainSerializer, computed_field, model_validator
 
+from app.telefonos import normalizar_telefono
 from app.tiempo import DIAS, a_local, a_utc, fecha_humana
 
 FechaEntrada = Annotated[datetime, AfterValidator(a_utc)]
@@ -98,7 +99,10 @@ class Hueco(BaseModel):
 # ---------- Leads ----------
 
 class LeadIn(BaseModel):
-    telefono: str = Field(min_length=6, max_length=20, pattern=r"^\+?\d+$")
+    telefono: Annotated[str, AfterValidator(normalizar_telefono)] = Field(
+        description="Cualquier formato: 0982892471, +593 98 289 2471... Se guarda como 593982892471",
+        max_length=30,
+    )
     nombre: str | None = Field(default=None, max_length=120)
     ciudad: str | None = Field(default=None, max_length=120)
     rubro: str | None = Field(default=None, max_length=200)

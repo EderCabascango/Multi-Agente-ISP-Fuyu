@@ -82,7 +82,7 @@ def crear_cita(
     ahora: datetime = Depends(obtener_ahora),
     generador: GeneradorLinks = Depends(get_generador),
 ):
-    return servicio.crear_cita(
+    return servicio.crear_cita_admin(
         db,
         lead_id=datos.lead_id,
         inicio=datos.inicio,
@@ -92,7 +92,7 @@ def crear_cita(
         lugar=datos.lugar,
         notas=datos.notas,
         duracion_min=datos.duracion_min,
-        validar_horario=not datos.forzar,
+        forzar=datos.forzar,
     )
 
 
@@ -104,7 +104,7 @@ def actualizar_cita(
     ahora: datetime = Depends(obtener_ahora),
     generador: GeneradorLinks = Depends(get_generador),
 ):
-    return servicio.actualizar_cita(
+    return servicio.actualizar_cita_admin(
         db,
         cita_id,
         ahora=ahora,
@@ -114,7 +114,7 @@ def actualizar_cita(
         modalidad=datos.modalidad,
         lugar=datos.lugar,
         notas=datos.notas,
-        validar_horario=not datos.forzar,
+        forzar=datos.forzar,
     )
 
 

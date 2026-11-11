@@ -166,9 +166,15 @@ def listar_citas(
 def _asignar_modalidad(cita: Cita, lead: Lead, generador: GeneradorLinks) -> None:
     if cita.modalidad == "virtual":
         if not cita.link_reunion:
-            cita.link_reunion = generador.generar(lead.nombre or "reunion")
+            cita.link_reunion = generador.generar()
     elif not cita.lugar:
         cita.lugar = lead.ciudad
+
+
+# Dos puertas de entrada:
+#   crear_cita / actualizar_cita              -> para el agente: SIEMPRE validan horario, bloqueos y anticipación.
+#   crear_cita_admin / actualizar_cita_admin  -> solo para la API de admin: aceptan `forzar`.
+# El agente nunca debe importar las variantes _admin (lo verifica tests/test_forzar_solo_admin.py).
 
 
 def crear_cita(
@@ -181,8 +187,81 @@ def crear_cita(
     modalidad: str = "virtual",
     lugar: str | None = None,
     notas: str | None = None,
+) -> Cita:
+    return _crear_cita(
+        db, lead_id=lead_id, inicio=inicio, ahora=ahora, generador=generador,
+        modalidad=modalidad, lugar=lugar, notas=notas, duracion_min=None, validar_horario=True,
+    )
+
+
+def crear_cita_admin(
+    db: Session,
+    *,
+    lead_id: int,
+    inicio: datetime,
+    ahora: datetime,
+    generador: GeneradorLinks,
+    modalidad: str = "virtual",
+    lugar: str | None = None,
+    notas: str | None = None,
     duracion_min: int | None = None,
-    validar_horario: bool = True,
+    forzar: bool = False,
+) -> Cita:
+    return _crear_cita(
+        db, lead_id=lead_id, inicio=inicio, ahora=ahora, generador=generador,
+        modalidad=modalidad, lugar=lugar, notas=notas, duracion_min=duracion_min, validar_horario=not forzar,
+    )
+
+
+def actualizar_cita(
+    db: Session,
+    cita_id: int,
+    *,
+    ahora: datetime,
+    generador: GeneradorLinks,
+    inicio: datetime | None = None,
+    estado: str | None = None,
+    modalidad: str | None = None,
+    lugar: str | None = None,
+    notas: str | None = None,
+) -> Cita:
+    return _actualizar_cita(
+        db, cita_id, ahora=ahora, generador=generador, inicio=inicio, estado=estado,
+        modalidad=modalidad, lugar=lugar, notas=notas, validar_horario=True,
+    )
+
+
+def actualizar_cita_admin(
+    db: Session,
+    cita_id: int,
+    *,
+    ahora: datetime,
+    generador: GeneradorLinks,
+    inicio: datetime | None = None,
+    estado: str | None = None,
+    modalidad: str | None = None,
+    lugar: str | None = None,
+    notas: str | None = None,
+    forzar: bool = False,
+) -> Cita:
+    return _actualizar_cita(
+        db, cita_id, ahora=ahora, generador=generador, inicio=inicio, estado=estado,
+        modalidad=modalidad, lugar=lugar, notas=notas, validar_horario=not forzar,
+    )
+
+
+def _crear_cita(
+    db: Session,
+    *,
+    lead_id: int,
+    inicio: datetime,
+    ahora: datetime,
+    generador: GeneradorLinks,
+    modalidad: str = "virtual",
+    lugar: str | None = None,
+    notas: str | None = None,
+    duracion_min: int | None,
+    validar_horario: bool,
 ) -> Cita:
     lead = db.get(Lead, lead_id)
     if lead is None:
@@ -202,18 +281,18 @@ def crear_cita(
     return obtener_cita(db, cita.id)
 
 
-def actualizar_cita(
+def _actualizar_cita(
     db: Session,
     cita_id: int,
     *,
     ahora: datetime,
     generador: GeneradorLinks,
-    inicio: datetime | None = None,
-    estado: str | None = None,
-    modalidad: str | None = None,
-    lugar: str | None = None,
-    notas: str | None = None,
-    validar_horario: bool = True,
+    inicio: datetime | None,
+    estado: str | None,
+    modalidad: str | None,
+    lugar: str | None,
+    notas: str | None,
+    validar_horario: bool,
 ) -> Cita:
     """Reprogramar (nuevo inicio, misma duración), cancelar o cambiar estado/modalidad/lugar/notas."""
     cita = obtener_cita(db, cita_id)

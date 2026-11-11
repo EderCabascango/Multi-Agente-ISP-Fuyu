@@ -13,7 +13,7 @@ from app.models import Cita, Lead
 from app.tiempo import UTC, local
 from tests.conftest import AHORA
 
-LINK = re.compile(r"^https://meet\.jit\.si/fuyu-maria-jose-[a-z0-9]{10}$")
+LINK = re.compile(r"^https://meet\.jit\.si/fuyu-[a-z0-9]{12}$")
 
 
 def crear(client, lead, inicio="2026-11-13T10:00:00", **extra):
@@ -29,6 +29,7 @@ def test_crear_cita_virtual(client, horario_semanal, lead, db):
     assert c["etiqueta"] == "viernes 13 de noviembre, 10:00"
     assert c["estado"] == "pendiente"
     assert LINK.match(c["link_reunion"])
+    assert "maria" not in c["link_reunion"] and "jose" not in c["link_reunion"]  # sin datos del cliente
     assert c["lead"]["nombre"] == "María José"
 
     # En la base se guarda en UTC

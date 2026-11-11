@@ -1,13 +1,20 @@
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app import leads
 from app.calendario import rutas as calendario
 from app.calendario.servicio import ConflictoHorario, HorarioNoDisponible, NoEncontrado
+from app.config import get_settings
+from app.whatsapp import simulador, webhook
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="Fuyu · Agente de ventas", version="0.1.0")
+    settings = get_settings()
+    app = FastAPI(title="Fuyu · Agente de ventas", version="0.2.0")
 
     @app.exception_handler(ConflictoHorario)
     async def _conflicto(_: Request, e: ConflictoHorario):
@@ -28,6 +35,9 @@ def create_app() -> FastAPI:
     app.include_router(calendario.admin)
     app.include_router(calendario.publico)
     app.include_router(leads.router)
+    app.include_router(webhook.router)
+    if settings.es_dev:
+        app.include_router(simulador.router)
     return app
 
 
