@@ -18,7 +18,7 @@ en el documento técnico [docs/Fuyu_Arquitectura_Agentes_IA_ERP_ISP.pdf](docs/Fu
 | — | Calendario propio, webhook de WhatsApp y simulador | ✅ |
 | — | Reorganización como plataforma multiagente | ✅ |
 | P0 | Multi-tenant: tenants, claves de API y WhatsApp por ISP, `tenant_id` en todo, contacto genérico | ✅ |
-| P1 | Contrato del ERP + ERP simulado (mock) | ⏳ |
+| P1 | Contrato del ERP, ERP simulado y cliente HTTP | ✅ |
 | P2 | Tool Gateway: herramientas con permisos por agente y auditoría | ⏳ |
 | P3 | Orquestador LangGraph, router de intención, traspaso a humano, Langfuse | ⏳ |
 | P4 | A2 · Pagos | ⏳ |
@@ -40,6 +40,8 @@ fuyu/
     base.py          contrato Agente (lo que el canal espera)
     modulo.py        ModuloAgente (lo que un agente aporta: routers, errores)
     ventas/ pagos/ soporte/ asistente/
+  erp/               contrato (modelos), cliente HTTP y ERP simulado (mock/)
+  admin/             operación de la plataforma (superadmin)
 migrations/          Alembic (todas las tablas de la plataforma)
 tests/               espejo de fuyu/
 docs/                arquitectura y documento técnico
@@ -105,6 +107,19 @@ docker compose up -d
 
 Los tests usan la base `fuyu_test` (se borra y recrea en cada corrida) y un reloj fijo:
 miércoles 11 de noviembre de 2026, 08:00 hora de Ecuador.
+
+## ERP
+
+Los agentes leen y escriben datos del ISP solo a través de la API del ERP, descrita en el contrato
+[docs/CONTRATO_ERP.md](docs/CONTRATO_ERP.md) (especificación en `docs/contrato-erp.openapi.json`, generada con
+`python -m fuyu.erp.exportar`).
+
+- `fuyu/erp/contrato.py`: modelos del contrato. `fuyu/erp/cliente.py`: `ClienteErp` (reintentos, `Idempotency-Key`).
+- `fuyu/erp/mock/`: ERP simulado que implementa el contrato con datos de ejemplo (María Pérez con deuda, dos
+  Juan Pérez para probar la desambiguación, un cliente suspendido por deuda, un incidente en Salcedo…).
+  En dev se monta en `/erp-mock`; suelto: `uvicorn fuyu.erp.mock.app:app --port 9000`. Clave: `erp-mock-clave`.
+- Cada ISP apunta a su ERP con `PATCH /admin/tenants/{id}` → `erp_url` y `erp_clave` (la clave se guarda cifrada).
+  Para desarrollar: `erp_url=http://127.0.0.1:8000/erp-mock`, `erp_clave=erp-mock-clave`.
 
 ## Agregar un módulo de agente
 

@@ -41,6 +41,8 @@ class TenantUpdate(BaseModel):
     agentes: Agentes | None = None
     whatsapp_phone_number_id: str | None = Field(default=None, pattern=r"^\d{5,32}$")
     whatsapp_token: str | None = Field(default=None, min_length=10, description="Se guarda cifrado y no se vuelve a mostrar")
+    erp_url: str | None = Field(default=None, pattern=r"^https?://\S+$", max_length=300, description="Base de la API REST del ERP")
+    erp_clave: str | None = Field(default=None, min_length=8, description="Se guarda cifrada y no se vuelve a mostrar")
 
 
 class TenantOut(BaseModel):
@@ -54,6 +56,8 @@ class TenantOut(BaseModel):
     ics_token: str
     whatsapp_phone_number_id: str | None
     whatsapp_configurado: bool
+    erp_url: str | None
+    erp_configurado: bool
     creado: datetime
 
 
@@ -109,10 +113,13 @@ def actualizar(tenant_id: int, datos: TenantUpdate, db: Session = Depends(get_db
     t = _tenant(db, tenant_id)
     cambios = datos.model_dump(exclude_unset=True)
     token = cambios.pop("whatsapp_token", None)
+    erp_clave = cambios.pop("erp_clave", None)
     for campo, valor in cambios.items():
         setattr(t, campo, valor)
     if token is not None:
         t.whatsapp_token_cifrado = cifrar(token)
+    if erp_clave is not None:
+        t.erp_clave_cifrada = cifrar(erp_clave)
     try:
         db.commit()
     except IntegrityError as e:

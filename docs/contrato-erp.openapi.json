@@ -1,0 +1,2725 @@
+{
+  "components": {
+    "schemas": {
+      "Auditoria": {
+        "properties": {
+          "creado": {
+            "format": "date-time",
+            "title": "Creado",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "creado"
+        ],
+        "title": "Auditoria",
+        "type": "object"
+      },
+      "AuditoriaIn": {
+        "properties": {
+          "accion": {
+            "examples": [
+              "pago.registrado",
+              "ticket.creado"
+            ],
+            "maxLength": 80,
+            "title": "Accion",
+            "type": "string"
+          },
+          "agente": {
+            "examples": [
+              "pagos",
+              "soporte",
+              "ventas",
+              "asistente"
+            ],
+            "maxLength": 40,
+            "title": "Agente",
+            "type": "string"
+          },
+          "conversacion": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Id de la conversación (trazabilidad)",
+            "title": "Conversacion"
+          },
+          "detalle": {
+            "additionalProperties": true,
+            "title": "Detalle",
+            "type": "object"
+          },
+          "entidad": {
+            "anyOf": [
+              {
+                "maxLength": 40,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entidad"
+          },
+          "entidad_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entidad Id"
+          }
+        },
+        "required": [
+          "agente",
+          "accion"
+        ],
+        "title": "AuditoriaIn",
+        "type": "object"
+      },
+      "ClienteResumen": {
+        "properties": {
+          "cedula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cedula"
+          },
+          "codigo": {
+            "description": "Código visible para el personal, p. ej. C-0042",
+            "title": "Codigo",
+            "type": "string"
+          },
+          "direccion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direccion"
+          },
+          "estado": {
+            "enum": [
+              "activo",
+              "suspendido",
+              "retirado"
+            ],
+            "title": "Estado",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          },
+          "telefonos": {
+            "description": "Formato WhatsApp: 593982892471 (sin '+')",
+            "items": {
+              "type": "string"
+            },
+            "title": "Telefonos",
+            "type": "array"
+          },
+          "zona": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Zona o sector, para detectar incidentes masivos",
+            "title": "Zona"
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "nombre",
+          "telefonos",
+          "estado"
+        ],
+        "title": "ClienteResumen",
+        "type": "object"
+      },
+      "Cobertura": {
+        "properties": {
+          "distancia_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Distancia a la NAP más cercana con puertos libres",
+            "title": "Distancia M"
+          },
+          "hay_cobertura": {
+            "title": "Hay Cobertura",
+            "type": "boolean"
+          },
+          "nap_cercana": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nap Cercana"
+          },
+          "observacion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observacion"
+          },
+          "planes_ids": {
+            "description": "Planes que se pueden ofrecer en esa ubicación",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Planes Ids",
+            "type": "array"
+          },
+          "zona": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zona"
+          }
+        },
+        "required": [
+          "hay_cobertura"
+        ],
+        "title": "Cobertura",
+        "type": "object"
+      },
+      "DecisionPago": {
+        "properties": {
+          "accion": {
+            "enum": [
+              "aprobar",
+              "rechazar"
+            ],
+            "title": "Accion",
+            "type": "string"
+          },
+          "motivo": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Obligatorio al rechazar",
+            "title": "Motivo"
+          },
+          "usuario": {
+            "description": "Quién decide (personal de cobranza)",
+            "maxLength": 80,
+            "minLength": 2,
+            "title": "Usuario",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accion",
+          "usuario"
+        ],
+        "title": "DecisionPago",
+        "type": "object"
+      },
+      "ErrorERP": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "ErrorERP",
+        "type": "object"
+      },
+      "EstadoCuenta": {
+        "properties": {
+          "cliente_id": {
+            "title": "Cliente Id",
+            "type": "integer"
+          },
+          "deuda_total": {
+            "title": "Deuda Total",
+            "type": "number"
+          },
+          "dias_mora": {
+            "description": "Días desde el vencimiento de la factura impaga más antigua; 0 si está al día",
+            "minimum": 0.0,
+            "title": "Dias Mora",
+            "type": "integer"
+          },
+          "facturas_pendientes": {
+            "description": "Pendientes y vencidas, de la más antigua a la más reciente",
+            "items": {
+              "$ref": "#/components/schemas/Factura"
+            },
+            "title": "Facturas Pendientes",
+            "type": "array"
+          },
+          "proximo_vencimiento": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proximo Vencimiento"
+          },
+          "ultimo_pago": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UltimoPago"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "cliente_id",
+          "deuda_total",
+          "facturas_pendientes",
+          "dias_mora"
+        ],
+        "title": "EstadoCuenta",
+        "type": "object"
+      },
+      "Factura": {
+        "properties": {
+          "emision": {
+            "format": "date",
+            "title": "Emision",
+            "type": "string"
+          },
+          "estado": {
+            "enum": [
+              "pendiente",
+              "vencida",
+              "pagada"
+            ],
+            "title": "Estado",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "monto": {
+            "title": "Monto",
+            "type": "number"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "string"
+          },
+          "periodo": {
+            "description": "YYYY-MM",
+            "title": "Periodo",
+            "type": "string"
+          },
+          "saldo": {
+            "description": "Lo que aún se debe de esta factura",
+            "title": "Saldo",
+            "type": "number"
+          },
+          "vencimiento": {
+            "format": "date",
+            "title": "Vencimiento",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "numero",
+          "periodo",
+          "emision",
+          "vencimiento",
+          "monto",
+          "saldo",
+          "estado"
+        ],
+        "title": "Factura",
+        "type": "object"
+      },
+      "Incidente": {
+        "properties": {
+          "descripcion": {
+            "title": "Descripcion",
+            "type": "string"
+          },
+          "estimado_resolucion": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Estimado Resolucion"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "inicio": {
+            "format": "date-time",
+            "title": "Inicio",
+            "type": "string"
+          },
+          "zona": {
+            "title": "Zona",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "zona",
+          "descripcion",
+          "inicio"
+        ],
+        "title": "Incidente",
+        "type": "object"
+      },
+      "OrdenInstalacion": {
+        "properties": {
+          "creado": {
+            "format": "date-time",
+            "title": "Creado",
+            "type": "string"
+          },
+          "estado": {
+            "enum": [
+              "pendiente",
+              "agendada",
+              "instalada",
+              "cancelada"
+            ],
+            "title": "Estado",
+            "type": "string"
+          },
+          "fecha_visita": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fecha Visita"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "observaciones": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observaciones"
+          },
+          "plan_id": {
+            "title": "Plan Id",
+            "type": "integer"
+          },
+          "prospecto_id": {
+            "title": "Prospecto Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "prospecto_id",
+          "plan_id",
+          "estado",
+          "creado"
+        ],
+        "title": "OrdenInstalacion",
+        "type": "object"
+      },
+      "OrdenInstalacionIn": {
+        "properties": {
+          "fecha_visita": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Si el agente ya acordó la visita con el cliente",
+            "title": "Fecha Visita"
+          },
+          "observaciones": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observaciones"
+          },
+          "plan_id": {
+            "title": "Plan Id",
+            "type": "integer"
+          },
+          "prospecto_id": {
+            "title": "Prospecto Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "prospecto_id",
+          "plan_id"
+        ],
+        "title": "OrdenInstalacionIn",
+        "type": "object"
+      },
+      "Pago": {
+        "properties": {
+          "banco": {
+            "title": "Banco",
+            "type": "string"
+          },
+          "cliente_id": {
+            "title": "Cliente Id",
+            "type": "integer"
+          },
+          "creado": {
+            "format": "date-time",
+            "title": "Creado",
+            "type": "string"
+          },
+          "cuenta_destino": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cuenta Destino"
+          },
+          "decidido_por": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decidido Por"
+          },
+          "estado": {
+            "enum": [
+              "pendiente_validacion",
+              "aprobado",
+              "rechazado"
+            ],
+            "title": "Estado",
+            "type": "string"
+          },
+          "fecha_pago": {
+            "format": "date",
+            "title": "Fecha Pago",
+            "type": "string"
+          },
+          "hash_imagen": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hash Imagen"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "monto": {
+            "title": "Monto",
+            "type": "number"
+          },
+          "motivo_rechazo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Rechazo"
+          },
+          "nro_transaccion": {
+            "title": "Nro Transaccion",
+            "type": "string"
+          },
+          "origen": {
+            "default": "whatsapp",
+            "title": "Origen",
+            "type": "string"
+          },
+          "riesgo": {
+            "default": 0,
+            "title": "Riesgo",
+            "type": "integer"
+          },
+          "titular": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titular"
+          },
+          "validaciones": {
+            "additionalProperties": true,
+            "title": "Validaciones",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "cliente_id",
+          "monto",
+          "fecha_pago",
+          "banco",
+          "nro_transaccion",
+          "estado",
+          "creado"
+        ],
+        "title": "Pago",
+        "type": "object"
+      },
+      "PagoIn": {
+        "description": "Pago reportado por el cliente (p. ej. por WhatsApp). Siempre nace pendiente_validacion.",
+        "properties": {
+          "banco": {
+            "maxLength": 60,
+            "minLength": 2,
+            "title": "Banco",
+            "type": "string"
+          },
+          "cliente_id": {
+            "title": "Cliente Id",
+            "type": "integer"
+          },
+          "cuenta_destino": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cuenta Destino"
+          },
+          "fecha_pago": {
+            "format": "date",
+            "title": "Fecha Pago",
+            "type": "string"
+          },
+          "hash_imagen": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Hash perceptual del comprobante",
+            "title": "Hash Imagen"
+          },
+          "monto": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Monto"
+          },
+          "nro_transaccion": {
+            "maxLength": 60,
+            "minLength": 3,
+            "title": "Nro Transaccion",
+            "type": "string"
+          },
+          "origen": {
+            "default": "whatsapp",
+            "enum": [
+              "whatsapp",
+              "web",
+              "manual"
+            ],
+            "title": "Origen",
+            "type": "string"
+          },
+          "riesgo": {
+            "default": 0,
+            "description": "Puntaje antifraude calculado por el agente",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Riesgo",
+            "type": "integer"
+          },
+          "titular": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Titular"
+          },
+          "validaciones": {
+            "additionalProperties": true,
+            "description": "Resultado de cada validación (auditoría)",
+            "title": "Validaciones",
+            "type": "object"
+          }
+        },
+        "required": [
+          "cliente_id",
+          "monto",
+          "fecha_pago",
+          "banco",
+          "nro_transaccion"
+        ],
+        "title": "PagoIn",
+        "type": "object"
+      },
+      "Plan": {
+        "properties": {
+          "descripcion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Descripcion"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          },
+          "precio_mensual": {
+            "title": "Precio Mensual",
+            "type": "number"
+          },
+          "tipo": {
+            "enum": [
+              "hogar",
+              "empresa"
+            ],
+            "title": "Tipo",
+            "type": "string"
+          },
+          "velocidad_mbps": {
+            "title": "Velocidad Mbps",
+            "type": "integer"
+          },
+          "vigente": {
+            "default": true,
+            "title": "Vigente",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "nombre",
+          "velocidad_mbps",
+          "precio_mensual",
+          "tipo"
+        ],
+        "title": "Plan",
+        "type": "object"
+      },
+      "Prospecto": {
+        "properties": {
+          "cedula": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cedula"
+          },
+          "creado": {
+            "format": "date-time",
+            "title": "Creado",
+            "type": "string"
+          },
+          "direccion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direccion"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "latitud": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitud"
+          },
+          "longitud": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitud"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          },
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
+          "referencia": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencia"
+          },
+          "telefono": {
+            "title": "Telefono",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nombre",
+          "telefono",
+          "creado"
+        ],
+        "title": "Prospecto",
+        "type": "object"
+      },
+      "ProspectoIn": {
+        "properties": {
+          "cedula": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cedula"
+          },
+          "direccion": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direccion"
+          },
+          "latitud": {
+            "anyOf": [
+              {
+                "maximum": 90.0,
+                "minimum": -90.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitud"
+          },
+          "longitud": {
+            "anyOf": [
+              {
+                "maximum": 180.0,
+                "minimum": -180.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitud"
+          },
+          "nombre": {
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Nombre",
+            "type": "string"
+          },
+          "plan_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Id"
+          },
+          "referencia": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Referencia"
+          },
+          "telefono": {
+            "description": "Formato WhatsApp: 593982892471",
+            "title": "Telefono",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nombre",
+          "telefono"
+        ],
+        "title": "ProspectoIn",
+        "type": "object"
+      },
+      "Servicio": {
+        "properties": {
+          "cliente_id": {
+            "title": "Cliente Id",
+            "type": "integer"
+          },
+          "estado": {
+            "enum": [
+              "activo",
+              "suspendido_por_deuda",
+              "suspendido_tecnico",
+              "cortado"
+            ],
+            "title": "Estado",
+            "type": "string"
+          },
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip"
+          },
+          "nap": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Caja NAP a la que está conectado",
+            "title": "Nap"
+          },
+          "onu_serial": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Onu Serial"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/Plan"
+          },
+          "suspendido_desde": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suspendido Desde"
+          },
+          "zona": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zona"
+          }
+        },
+        "required": [
+          "cliente_id",
+          "plan",
+          "estado"
+        ],
+        "title": "Servicio",
+        "type": "object"
+      },
+      "Ticket": {
+        "properties": {
+          "categoria": {
+            "enum": [
+              "sin_servicio",
+              "lentitud",
+              "intermitencia",
+              "wifi",
+              "equipo",
+              "facturacion",
+              "otro"
+            ],
+            "title": "Categoria",
+            "type": "string"
+          },
+          "cerrado": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cerrado"
+          },
+          "cliente_id": {
+            "title": "Cliente Id",
+            "type": "integer"
+          },
+          "creado": {
+            "format": "date-time",
+            "title": "Creado",
+            "type": "string"
+          },
+          "estado": {
+            "enum": [
+              "abierto",
+              "en_proceso",
+              "cerrado"
+            ],
+            "title": "Estado",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "prioridad": {
+            "enum": [
+              "baja",
+              "media",
+              "alta"
+            ],
+            "title": "Prioridad",
+            "type": "string"
+          },
+          "resumen": {
+            "title": "Resumen",
+            "type": "string"
+          },
+          "tecnico": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tecnico"
+          }
+        },
+        "required": [
+          "id",
+          "cliente_id",
+          "categoria",
+          "prioridad",
+          "resumen",
+          "estado",
+          "creado"
+        ],
+        "title": "Ticket",
+        "type": "object"
+      },
+      "TicketIn": {
+        "properties": {
+          "categoria": {
+            "enum": [
+              "sin_servicio",
+              "lentitud",
+              "intermitencia",
+              "wifi",
+              "equipo",
+              "facturacion",
+              "otro"
+            ],
+            "title": "Categoria",
+            "type": "string"
+          },
+          "cliente_id": {
+            "title": "Cliente Id",
+            "type": "integer"
+          },
+          "origen": {
+            "default": "whatsapp",
+            "enum": [
+              "whatsapp",
+              "web",
+              "manual"
+            ],
+            "title": "Origen",
+            "type": "string"
+          },
+          "prioridad": {
+            "default": "media",
+            "enum": [
+              "baja",
+              "media",
+              "alta"
+            ],
+            "title": "Prioridad",
+            "type": "string"
+          },
+          "resumen": {
+            "description": "Diagnóstico y pasos ya intentados con el cliente",
+            "maxLength": 2000,
+            "minLength": 5,
+            "title": "Resumen",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cliente_id",
+          "categoria",
+          "resumen"
+        ],
+        "title": "TicketIn",
+        "type": "object"
+      },
+      "UltimoPago": {
+        "properties": {
+          "fecha": {
+            "format": "date",
+            "title": "Fecha",
+            "type": "string"
+          },
+          "monto": {
+            "title": "Monto",
+            "type": "number"
+          }
+        },
+        "required": [
+          "fecha",
+          "monto"
+        ],
+        "title": "UltimoPago",
+        "type": "object"
+      },
+      "UsuarioERP": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "nombre": {
+            "title": "Nombre",
+            "type": "string"
+          },
+          "permisos": {
+            "description": "Lo que puede ver/hacer; el asistente interno nunca excede estos permisos",
+            "items": {
+              "type": "string"
+            },
+            "title": "Permisos",
+            "type": "array"
+          },
+          "rol": {
+            "examples": [
+              "administrador",
+              "cobrador",
+              "operador"
+            ],
+            "title": "Rol",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nombre",
+          "rol",
+          "permisos"
+        ],
+        "title": "UsuarioERP",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "APIKeyHeader": {
+        "in": "header",
+        "name": "X-API-Key",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "description": "Lo que el ERP debe exponer para que los agentes de Fuyu operen. Autenticación: header `X-API-Key` (una clave por ISP; el ERP resuelve el ISP a partir de ella). Los POST aceptan `Idempotency-Key`: repetir la misma clave devuelve la respuesta original sin duplicar. Errores: JSON `{\"detail\": \"...\"}` con 401 (clave), 404 (no existe), 409 (conflicto/duplicado), 422 (datos inválidos).",
+    "title": "Contrato de integración ERP ↔ Agentes de IA",
+    "version": "1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/auditoria": {
+      "post": {
+        "description": "Toda acción de un agente deja un registro trazable en el ERP.",
+        "operationId": "auditar_auditoria_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditoriaIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Auditoria"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Auditar",
+        "tags": [
+          "auditoría"
+        ]
+      }
+    },
+    "/clientes": {
+      "get": {
+        "description": "Al menos un filtro. Máximo 10 resultados. Puede devolver varios (homónimos): el agente pide la cédula.",
+        "operationId": "buscar_clientes_clientes_get",
+        "parameters": [
+          {
+            "description": "Formato WhatsApp 593982892471",
+            "in": "query",
+            "name": "telefono",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Formato WhatsApp 593982892471",
+              "title": "Telefono"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cedula",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cedula"
+            }
+          },
+          {
+            "description": "Sin distinguir mayúsculas ni acentos; todas las palabras deben coincidir",
+            "in": "query",
+            "name": "nombre",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Sin distinguir mayúsculas ni acentos; todas las palabras deben coincidir",
+              "title": "Nombre"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ClienteResumen"
+                  },
+                  "title": "Response Buscar Clientes Clientes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Identificar cliente",
+        "tags": [
+          "clientes"
+        ]
+      }
+    },
+    "/clientes/{cliente_id}/estado-cuenta": {
+      "get": {
+        "operationId": "estado_cuenta_clientes__cliente_id__estado_cuenta_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cliente_id",
+            "required": true,
+            "schema": {
+              "title": "Cliente Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EstadoCuenta"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Estado Cuenta",
+        "tags": [
+          "clientes"
+        ]
+      }
+    },
+    "/clientes/{cliente_id}/servicio": {
+      "get": {
+        "operationId": "servicio_clientes__cliente_id__servicio_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "cliente_id",
+            "required": true,
+            "schema": {
+              "title": "Cliente Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Servicio"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Servicio",
+        "tags": [
+          "clientes"
+        ]
+      }
+    },
+    "/cobertura": {
+      "get": {
+        "operationId": "cobertura_cobertura_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "latitud",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 90,
+                  "minimum": -90,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Latitud"
+            }
+          },
+          {
+            "in": "query",
+            "name": "longitud",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 180,
+                  "minimum": -180,
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Longitud"
+            }
+          },
+          {
+            "description": "Alternativa cuando el cliente no comparte ubicación",
+            "in": "query",
+            "name": "sector",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Alternativa cuando el cliente no comparte ubicación",
+              "title": "Sector"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cobertura"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Verificar cobertura",
+        "tags": [
+          "ventas"
+        ]
+      }
+    },
+    "/incidentes": {
+      "get": {
+        "description": "Para no crear tickets duplicados cuando hay una falla que afecta a toda una zona.",
+        "operationId": "incidentes_incidentes_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "zona",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Zona"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Incidente"
+                  },
+                  "title": "Response Incidentes Incidentes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Incidentes masivos activos",
+        "tags": [
+          "soporte"
+        ]
+      }
+    },
+    "/ordenes-instalacion": {
+      "post": {
+        "operationId": "crear_orden_ordenes_instalacion_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrdenInstalacionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrdenInstalacion"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Crear Orden",
+        "tags": [
+          "ventas"
+        ]
+      }
+    },
+    "/pagos": {
+      "get": {
+        "description": "Con `banco` + `nro_transaccion` el agente detecta comprobantes duplicados.",
+        "operationId": "buscar_pagos_pagos_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "banco",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Banco"
+            }
+          },
+          {
+            "in": "query",
+            "name": "nro_transaccion",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nro Transaccion"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cliente_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cliente Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Pago"
+                  },
+                  "title": "Response Buscar Pagos Pagos Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Buscar pagos (antifraude)",
+        "tags": [
+          "pagos"
+        ]
+      },
+      "post": {
+        "description": "Siempre nace `pendiente_validacion`. 409 si ya existe (banco, nro_transaccion).",
+        "operationId": "registrar_pago_pagos_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PagoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pago"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Registrar pago reportado",
+        "tags": [
+          "pagos"
+        ]
+      }
+    },
+    "/pagos/{pago_id}": {
+      "patch": {
+        "description": "Lo ejecuta personal de cobranza desde el ERP. Al aprobar se aplica a las facturas y, si queda al día,\nse reactiva el servicio. Genera los eventos `pago.aprobado`/`pago.rechazado` (y `servicio.reactivado`).",
+        "operationId": "decidir_pago_pagos__pago_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pago_id",
+            "required": true,
+            "schema": {
+              "title": "Pago Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionPago"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pago"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Aprobar o rechazar un pago",
+        "tags": [
+          "pagos"
+        ]
+      }
+    },
+    "/planes": {
+      "get": {
+        "operationId": "planes_planes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Plan"
+                  },
+                  "title": "Response Planes Planes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Planes vigentes",
+        "tags": [
+          "ventas"
+        ]
+      }
+    },
+    "/prospectos": {
+      "post": {
+        "operationId": "crear_prospecto_prospectos_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProspectoIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Prospecto"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Crear Prospecto",
+        "tags": [
+          "ventas"
+        ]
+      }
+    },
+    "/tickets": {
+      "post": {
+        "operationId": "crear_ticket_tickets_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ticket"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Crear Ticket",
+        "tags": [
+          "soporte"
+        ]
+      }
+    },
+    "/tickets/{ticket_id}": {
+      "get": {
+        "operationId": "ver_ticket_tickets__ticket_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "title": "Ticket Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ticket"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Ver Ticket",
+        "tags": [
+          "soporte"
+        ]
+      }
+    },
+    "/usuarios/me": {
+      "get": {
+        "description": "El asistente interno actúa con los permisos de la persona que lo usa.",
+        "operationId": "usuario_actual_usuarios_me_get",
+        "parameters": [
+          {
+            "description": "Bearer <JWT del usuario del ERP>",
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Bearer <JWT del usuario del ERP>",
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsuarioERP"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Usuario y permisos",
+        "tags": [
+          "asistente interno"
+        ]
+      }
+    }
+  }
+}

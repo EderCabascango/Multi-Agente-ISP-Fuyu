@@ -43,6 +43,20 @@ Un agente nunca importa a otro: se comunican a través del orquestador.
 - El anti-solape de citas es por tenant (`EXCLUDE ... tenant_id WITH =`).
 - `tests/test_aislamiento.py` cubre leads, horarios, bloqueos, citas, disponibilidad, iCal, webhook y simulador.
 
+## ERP (P1, hecho)
+
+- `fuyu/erp/contrato.py` es la fuente de verdad de lo que el ERP debe exponer; de ahí salen el ERP simulado, el
+  cliente y el OpenAPI que se entrega a Dani (`docs/contrato-erp.openapi.json`). Un test falla si el archivo
+  publicado no coincide con el código.
+- `ClienteErp` es la única forma de leer datos del ISP. GET con reintentos; POST con `Idempotency-Key` (un reintento
+  nunca duplica un pago, ticket u orden); `PATCH` de decisión de pago sin reintentos.
+- Errores tipados (`ErpNoEncontrado`, `ErpConflicto`, `ErpDatosInvalidos`, `ErpNoAutorizado`, `ErpNoDisponible`) para
+  que cada agente decida qué decirle al cliente.
+- La url y la clave del ERP de cada ISP viven en su tenant (clave cifrada). Sin configurar, `erp_de_tenant` falla
+  con un error explícito, no con datos inventados.
+- El webhook ERP → plataforma (`POST /erp/eventos`, firmado con HMAC) está **definido** en el contrato y se
+  implementa con el agente de pagos (P4).
+
 ## Deuda conocida
 
 | Tema | Situación | Se resuelve en |
@@ -50,6 +64,7 @@ Un agente nunca importa a otro: se comunican a través del orquestador.
 | Zona horaria, país y duración de cita | Siguen siendo globales (`TZ_NEGOCIO`, `PAIS_TELEFONO`, `DURACION_CITA_MIN`); deben ser por tenant | P0b (antes del primer ISP fuera de Ecuador) |
 | Filtro por tenant manual | Cada consulta debe incluir `tenant_id`; la defensa es el test de aislamiento. Evaluar Row Level Security en Postgres | P10 |
 | Calendario dentro de `agentes/ventas` | Lo necesitarán ventas (instalaciones) y soporte (visitas); se extrae cuando el segundo agente lo use | P7/P9 |
+| Contrato 1.0 sin validar con el ERP real | Nombres y campos pueden cambiar tras la revisión de Dani; el OpenAPI se regenera | P1b |
 | Agente = eco | El orquestador reemplaza `AgenteEco`; el lead de ventas se crea desde el agente, no al llegar el mensaje | P3 |
 | Migración 0003 irreversible | Restaurar desde respaldo para volver atrás | — |
 | Rotación de `CLAVE_SECRETOS` | Cambiarla obliga a recargar los tokens de WhatsApp | P10 |

@@ -7,6 +7,7 @@ from fuyu import __version__
 from fuyu.admin import rutas as admin
 from fuyu.agentes import cargar
 from fuyu.canales.whatsapp import simulador, webhook
+from fuyu.erp.mock.app import crear_app_mock
 from fuyu.nucleo.config import get_settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s [%(name)s] %(message)s")
@@ -25,6 +26,8 @@ def create_app() -> FastAPI:
     app.include_router(webhook.router)
     if settings.es_dev:
         app.include_router(simulador.router)
+        # ERP de mentira para desarrollar los agentes sin el ERP real (url: http://127.0.0.1:8000/erp-mock)
+        app.mount("/erp-mock", crear_app_mock())
 
     for modulo in cargar(settings.lista_agentes):
         for router in modulo.routers:

@@ -23,10 +23,17 @@ class Tenant(Base):
     # Número de WhatsApp del ISP: identifica a qué tenant pertenece cada mensaje que llega al webhook.
     whatsapp_phone_number_id: Mapped[str | None] = mapped_column(String(32), unique=True)
     whatsapp_token_cifrado: Mapped[str | None] = mapped_column(Text)
+    # API REST del ERP de este ISP (la clave se guarda cifrada).
+    erp_url: Mapped[str | None] = mapped_column(String(300))
+    erp_clave_cifrada: Mapped[str | None] = mapped_column(Text)
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     actualizado: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    @property
+    def erp_configurado(self) -> bool:
+        return bool(self.erp_url and self.erp_clave_cifrada)
 
     @property
     def whatsapp_configurado(self) -> bool:
