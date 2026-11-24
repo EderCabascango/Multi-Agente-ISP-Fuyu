@@ -3,9 +3,10 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine
 
-from app import models  # noqa: F401  (registra las tablas en Base.metadata)
-from app.config import get_settings
-from app.db import Base
+from fuyu.agentes.ventas import modelos as _modelos_ventas  # noqa: F401
+from fuyu.canales.whatsapp import modelos as _modelos_whatsapp  # noqa: F401  (registra las tablas en Base.metadata)
+from fuyu.nucleo.config import get_settings
+from fuyu.nucleo.db import Base
 
 config = context.config
 if config.config_file_name and config.attributes.get("configurar_logging", True):

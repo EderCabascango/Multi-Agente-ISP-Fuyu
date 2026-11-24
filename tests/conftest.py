@@ -29,11 +29,11 @@ from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
-from app.db import get_engine, get_sessionmaker  # noqa: E402
-from app.main import app  # noqa: E402
-from app.models import HorarioBase, Lead  # noqa: E402
-from app.tiempo import local, obtener_ahora  # noqa: E402
-from app.whatsapp.cliente import ClienteSimulado, get_cliente  # noqa: E402
+from fuyu.nucleo.db import get_engine, get_sessionmaker  # noqa: E402
+from fuyu.main import app  # noqa: E402
+from fuyu.agentes.ventas.modelos import HorarioBase, Lead  # noqa: E402
+from fuyu.nucleo.tiempo import local, obtener_ahora  # noqa: E402
+from fuyu.canales.whatsapp.cliente import ClienteSimulado, get_cliente  # noqa: E402
 
 RAIZ = Path(__file__).resolve().parents[1]
 

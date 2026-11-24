@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "fuyu-agente-ventas"
+name = "fuyu-agentes-erp"
 version = "0.1.0"
-description = "Agente de ventas de Fuyu en WhatsApp con calendario propio"
+description = "Plataforma de agentes de IA para el ERP de ISPs: asistente interno, soporte y pagos, ventas"
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",
@@ -25,7 +25,7 @@ dev = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["app*"]
+include = ["fuyu*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
