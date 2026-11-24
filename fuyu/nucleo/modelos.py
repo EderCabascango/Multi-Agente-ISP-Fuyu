@@ -67,6 +67,11 @@ class Contacto(PorTenant, Base):
     telefono: Mapped[str] = mapped_column(String(20))
     nombre: Mapped[str | None] = mapped_column(String(120))
     modo: Mapped[str] = mapped_column(String(10), default="bot", server_default="bot")
+    # Traspaso a una persona: mientras modo='humano' los agentes no responden en este chat.
+    traspaso_motivo: Mapped[str | None] = mapped_column(String(300))
+    traspaso_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Último agente que atendió: ayuda a seguir la conversación ("ok, gracias" no cambia de tema).
+    agente_activo: Mapped[str | None] = mapped_column(String(30))
     # Para la ventana de 24 h de WhatsApp.
     ultimo_mensaje_entrante: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

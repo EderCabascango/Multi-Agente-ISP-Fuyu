@@ -19,8 +19,8 @@ en el documento técnico [docs/Fuyu_Arquitectura_Agentes_IA_ERP_ISP.pdf](docs/Fu
 | — | Reorganización como plataforma multiagente | ✅ |
 | P0 | Multi-tenant: tenants, claves de API y WhatsApp por ISP, `tenant_id` en todo, contacto genérico | ✅ |
 | P1 | Contrato del ERP, ERP simulado y cliente HTTP | ✅ |
-| P2 | Tool Gateway: herramientas con permisos por agente y auditoría | ⏳ |
-| P3 | Orquestador LangGraph, router de intención, traspaso a humano, Langfuse | ⏳ |
+| P2 | Tool Gateway: herramientas con permisos por agente y auditoría | ✅ |
+| P3 | Orquestador LangGraph, router de intención, traspaso a humano, Langfuse | ✅ |
 | P4 | A2 · Pagos | ⏳ |
 | P5 | Cola (Redis) y mensajes multimodales (voz) | ⏳ |
 | P6 | Base de conocimiento (pgvector) | ⏳ |
@@ -40,6 +40,8 @@ fuyu/
     base.py          contrato Agente (lo que el canal espera)
     modulo.py        ModuloAgente (lo que un agente aporta: routers, errores)
     ventas/ pagos/ soporte/ asistente/
+  orquestador/       router de intención, grafo LangGraph, traspaso a humano, trazas Langfuse
+  gateway/           Tool Gateway: herramientas con permisos por agente y auditoría
   erp/               contrato (modelos), cliente HTTP y ERP simulado (mock/)
   admin/             operación de la plataforma (superadmin)
 migrations/          Alembic (todas las tablas de la plataforma)

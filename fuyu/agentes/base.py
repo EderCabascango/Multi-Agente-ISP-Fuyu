@@ -58,4 +58,7 @@ class AgenteEco:
 
 
 def get_agente() -> Agente:
-    return AgenteEco()
+    """El orquestador si hay LLM configurado; si no (desarrollo sin clave), un eco para probar el canal."""
+    from fuyu.orquestador import orquestador_de_plataforma
+
+    return orquestador_de_plataforma() or AgenteEco()

@@ -57,6 +57,53 @@ Un agente nunca importa a otro: se comunican a través del orquestador.
 - El webhook ERP → plataforma (`POST /erp/eventos`, firmado con HMAC) está **definido** en el contrato y se
   implementa con el agente de pagos (P4).
 
+## Tool Gateway (P2, hecho)
+
+`fuyu/gateway/` es la única salida de los agentes hacia el ERP. Uso: `ToolGateway(db, Contexto(tenant, agente,
+conversacion, contacto)).esquemas()` entrega las herramientas al LLM y `.ejecutar(nombre, argumentos)` las corre.
+
+- **Mínimo privilegio:** `CATALOGO` (`catalogo.py`) declara qué agentes pueden usar cada herramienta; un agente que el
+  ISP no contrató, o un ISP inactivo, no obtiene ninguna. `decidir_pago` no existe: aprobar/rechazar es siempre humano.
+- **El modelo no elige a quién:** `cliente_id`, el teléfono del prospecto y el origen los fija la plataforma
+  (`Contexto`). Las entradas son `extra=forbid`, así que un `cliente_id` que invente el modelo se rechaza.
+  `identificar_cliente` resuelve al cliente por el teléfono de la conversación; `consultar_ticket` no revela
+  tickets de otras personas; `verificar_pago_duplicado` no devuelve pagos ajenos.
+- **Errores seguros:** el modelo recibe códigos estables (`no_permitido`, `argumentos_invalidos`,
+  `cliente_no_identificado`, `no_encontrado`, `rechazado_por_erp`, `erp_no_disponible`, `erp_no_configurado`), sin
+  detalles internos del ERP.
+- **Idempotencia:** la clave de cada escritura es hash(tenant, conversación, herramienta, argumentos); repetir la
+  llamada no duplica pagos, tickets ni órdenes.
+- **Auditoría:** cada intento (también los denegados) se guarda en `llamadas_herramienta` (por tenant); las
+  escrituras exitosas además se registran en la auditoría del ERP (mejor esfuerzo).
+- Es una API en proceso (los agentes corren en la misma plataforma), no un servicio HTTP aparte.
+- Sin herramientas todavía para el asistente interno (A1): necesitan los permisos del usuario del ERP (P8).
+
+## Orquestador (P3, hecho)
+
+`fuyu/orquestador/` es el `Agente` que usa el canal (reemplaza al eco cuando hay `OPENAI_API_KEY`). Cada mensaje corre
+un grafo LangGraph: `reglas → clasificar → agente | saludo | traspaso`.
+
+- **Reglas sin modelo:** pedir una persona o mencionar abogados/denuncias/Arcotel pasa a humano sin llamar al LLM.
+- **Router:** el modelo pequeño devuelve `{intencion, confianza, enojo}`. Va a humano si la intención es `humano`, hay
+  enojo, la confianza es menor que `LLM_CONFIANZA_MINIMA` o la respuesta no es un JSON válido. `deuda` y `pago` van
+  al agente de pagos. Un módulo que el ISP no contrató también pasa a humano. `otro` (saludos, «gracias») sigue con el
+  agente que llevaba (`contactos.agente_activo`) o responde un saludo fijo con lo que ese ISP ofrece.
+- **Agentes:** bucle del modelo grande con las herramientas del gateway (más `pasar_a_humano`), máximo
+  `LLM_MAX_PASOS`. Las instrucciones viven en `fuyu/agentes/<agente>/prompt.py` y las reglas comunes en
+  `prompts_base.py`. Si agota los pasos o responde vacío, pasa a humano.
+- **Identidad:** antes de que el modelo actúe, la plataforma ejecuta `identificar_cliente` con el teléfono del chat y
+  se lo informa en el prompt; la identidad no depende de lo que el modelo decida.
+- **Memoria:** los últimos `HISTORIAL_MENSAJES` mensajes guardados del contacto (no se guarda el razonamiento
+  intermedio de herramientas).
+- **Traspaso a humano:** `contactos.modo='humano'` + motivo + hora. El bot calla hasta `POST /conversaciones/{id}/liberar`.
+  Bandeja: `GET /conversaciones/humano`; `POST /conversaciones/{id}/tomar` para intervenir a mano. Todo filtrado por tenant.
+- **Nunca en silencio:** si el modelo o la plataforma fallan, el cliente recibe una disculpa y la conversación pasa a humano.
+- **LLM:** interfaz `ModeloLLM`; implementación `ModeloOpenAI` (OpenAI, Azure con `AZURE_OPENAI_ENDPOINT`, o endpoint
+  compatible con `OPENAI_BASE_URL`). Los tests usan un modelo falso, sin red.
+- **Langfuse:** una traza por mensaje con `user_id=tenant:contacto`, `session_id=conversación` y la etiqueta
+  `tenant:<slug>`; las llamadas al LLM cuelgan de ella con modelo, tokens y costo. Sin claves queda apagado; en prod las
+  claves son obligatorias.
+
 ## Deuda conocida
 
 | Tema | Situación | Se resuelve en |
@@ -65,7 +112,12 @@ Un agente nunca importa a otro: se comunican a través del orquestador.
 | Filtro por tenant manual | Cada consulta debe incluir `tenant_id`; la defensa es el test de aislamiento. Evaluar Row Level Security en Postgres | P10 |
 | Calendario dentro de `agentes/ventas` | Lo necesitarán ventas (instalaciones) y soporte (visitas); se extrae cuando el segundo agente lo use | P7/P9 |
 | Contrato 1.0 sin validar con el ERP real | Nombres y campos pueden cambiar tras la revisión de Dani; el OpenAPI se regenera | P1b |
-| Agente = eco | El orquestador reemplaza `AgenteEco`; el lead de ventas se crea desde el agente, no al llegar el mensaje | P3 |
+| Retención de `llamadas_herramienta` | Guarda argumentos (pueden incluir datos personales); falta política de purga | P10 |
+| Lead de ventas | El orquestador no crea el `lead` ni usa la agenda de reuniones del tenant Fuyu; el flujo de ventas de ISP usa el ERP (prospecto/orden) | P9 |
+| Pagos sin comprobante | El agente registra pagos por texto con riesgo fijo 50; la imagen, el hash y las validaciones antifraude llegan con P4/P5 | P4 |
+| Traspaso sin aviso al personal | La bandeja es un endpoint; falta notificar (WhatsApp/ERP) cuando entra una conversación | P10 |
+| Nombres de modelo por defecto | `gpt-4o-mini` / `gpt-4o` son valores por defecto a confirmar con la cuenta real (OpenAI/Azure) | antes del primer ISP |
+| Langfuse sin probar contra un servidor real | Verificado solo el camino apagado y la configuración; falta una corrida con claves reales | antes del primer ISP |
 | Migración 0003 irreversible | Restaurar desde respaldo para volver atrás | — |
 | Rotación de `CLAVE_SECRETOS` | Cambiarla obliga a recargar los tokens de WhatsApp | P10 |
 

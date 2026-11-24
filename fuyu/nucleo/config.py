@@ -35,6 +35,23 @@ class Settings(BaseSettings):
     whatsapp_verify_token: str = ""
     whatsapp_api_version: str = "v23.0"
 
+    # LLM (OpenAI o Azure OpenAI). Con `azure_openai_endpoint` se usa Azure y los modelos son nombres de despliegue.
+    openai_api_key: str = ""
+    openai_base_url: str = ""
+    azure_openai_endpoint: str = ""
+    azure_openai_api_version: str = "2024-10-21"
+    llm_modelo_pequeno: str = "gpt-4o-mini"  # router de intención
+    llm_modelo_grande: str = "gpt-4o"  # subagentes (razonamiento y herramientas)
+    llm_timeout_s: float = Field(default=30, gt=0)
+    llm_max_pasos: int = Field(default=6, ge=1, le=20)  # vueltas de herramientas por mensaje
+    llm_confianza_minima: float = Field(default=0.6, ge=0, le=1)  # por debajo, pasa a un humano
+    historial_mensajes: int = Field(default=12, ge=1, le=50)
+
+    # Langfuse (trazas, costos por tenant). Sin claves, las trazas quedan desactivadas.
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_host: str = "https://cloud.langfuse.com"
+
     @field_validator("database_url")
     @classmethod
     def _usar_psycopg(cls, v: str) -> str:
@@ -52,6 +69,9 @@ class Settings(BaseSettings):
                 n for n in ("whatsapp_app_secret", "whatsapp_verify_token", "clave_secretos")
                 if not getattr(self, n)
             ]
+            if not self.openai_api_key:
+                faltan.append("openai_api_key")
+            faltan += [n for n in ("langfuse_public_key", "langfuse_secret_key") if not getattr(self, n)]
             if faltan:
                 raise ValueError(f"En prod faltan variables: {', '.join(f.upper() for f in faltan)}")
         return self
@@ -59,6 +79,14 @@ class Settings(BaseSettings):
     @property
     def lista_agentes(self) -> list[str]:
         return [n.strip() for n in self.agentes_habilitados.split(",") if n.strip()]
+
+    @property
+    def llm_configurado(self) -> bool:
+        return bool(self.openai_api_key)
+
+    @property
+    def langfuse_configurado(self) -> bool:
+        return bool(self.langfuse_public_key and self.langfuse_secret_key)
 
     @property
     def es_dev(self) -> bool:
