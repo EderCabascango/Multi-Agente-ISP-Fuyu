@@ -2,12 +2,14 @@
 
 import logging
 from dataclasses import dataclass
+from datetime import datetime
 from importlib import import_module
 from typing import Any, Callable, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 from sqlalchemy.orm import Session
 
+from fuyu.agentes.pagos import servicio as pagos
 from fuyu.erp.cliente import FabricaErp
 from fuyu.gateway import Contexto, ToolGateway
 from fuyu.nucleo.config import Settings
@@ -43,6 +45,7 @@ class Dependencias:
     fabrica_erp: FabricaErp
     settings: Settings
     conversacion: str
+    ahora: datetime
 
 
 def _prompt_agente(nombre: str) -> str:
@@ -96,6 +99,8 @@ def construir_grafo(d: Dependencias):
             d.db, Contexto(tenant=d.tenant, agente=nombre, conversacion=d.conversacion, contacto=d.contacto),
             fabrica_erp=d.fabrica_erp)
         sistema = REGLAS_COMUNES.format(isp=d.tenant.nombre) + "\n" + _prompt_agente(nombre) + "\n\n" + _identidad(gw)
+        if nombre == "pagos":
+            sistema += _comprobante_pendiente(d, gw)
         r = ejecutar_agente(d.llm, gw, sistema=sistema, historial=[*e["historial"], {"role": "user", "content": e["texto"]}],
                             max_pasos=d.settings.llm_max_pasos)
         d.contacto.agente_activo = nombre
@@ -103,6 +108,9 @@ def construir_grafo(d: Dependencias):
 
     def _saludo(e: Estado) -> Estado:
         return {"respuesta": saludo(d.tenant)}
+
+    def entrada(e: Estado) -> str:
+        return "agente" if e.get("agente") else "reglas"  # una imagen de comprobante entra directo al agente de pagos
 
     def despues_de_reglas(e: Estado) -> str:
         return "traspaso" if e.get("traspaso") else "clasificar"
@@ -121,7 +129,7 @@ def construir_grafo(d: Dependencias):
     g.add_node("agente", agente)
     g.add_node("saludo", _saludo)
     g.add_node("traspaso", traspaso)
-    g.add_edge(START, "reglas")
+    g.add_conditional_edges(START, entrada, ["reglas", "agente"])
     g.add_conditional_edges("reglas", despues_de_reglas, ["traspaso", "clasificar"])
     g.add_conditional_edges("clasificar", despues_de_clasificar, ["traspaso", "agente", "saludo"])
     g.add_conditional_edges("agente", lambda e: "traspaso" if e.get("traspaso") else END, ["traspaso", END])
@@ -142,3 +150,14 @@ def _identidad(gw: ToolGateway) -> str:
         return ("El número NO corresponde a un cliente registrado (o hay varios con él). No puedes consultar cuentas "
                 "ni registrar pagos o tickets: pide que lo atienda una persona con pasar_a_humano.")
     return "No se pudo consultar el ERP ahora. No inventes datos: discúlpate y usa pasar_a_humano."
+
+
+def _comprobante_pendiente(d: Dependencias, gw: ToolGateway) -> str:
+    """Si el cliente tiene un comprobante leído esperando su confirmación, el agente lo ve y puede registrarlo."""
+    c = pagos.pendiente(d.db, d.tenant.id, d.contacto.id, d.ahora)
+    if c is None:
+        return ""
+    if c.estado == "pendiente_confirmacion":
+        gw.contexto.pago_pendiente = c.pago
+        gw.contexto.al_registrar = lambda pago_id: pagos.marcar_registrado(d.db, c, pago_id)
+    return "\n\n" + pagos.nota_para_el_agente(c)

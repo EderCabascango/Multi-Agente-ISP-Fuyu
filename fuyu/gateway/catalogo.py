@@ -7,9 +7,10 @@ Reglas de seguridad de este catálogo:
 - Las respuestas se reducen a lo que el agente necesita (sin cédula ni dirección del cliente, por ejemplo).
 """
 
+import hashlib
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field
 
@@ -86,14 +87,35 @@ class EntradaRegistrarPago(Entrada):
     nro_transaccion: str = Field(min_length=3, max_length=60)
     cuenta_destino: str | None = Field(default=None, max_length=60)
     titular: str | None = Field(default=None, max_length=120)
-    hash_imagen: str | None = Field(default=None, max_length=64)
-    riesgo: int = Field(default=0, ge=0, le=100)
-    validaciones: dict[str, Any] = Field(default_factory=dict)
+
+
+# Un pago reportado solo con texto no se puede verificar: la plataforma le pone un riesgo medio fijo y lo marca;
+# el modelo no decide su propio puntaje de riesgo.
+RIESGO_SIN_COMPROBANTE = 50
 
 
 def _registrar_pago(erp: ClienteErp, e: EntradaRegistrarPago, ctx) -> Any:
-    pago = PagoIn(cliente_id=ctx.cliente_id, origen="whatsapp", **e.model_dump())
+    pago = PagoIn(cliente_id=ctx.cliente_id, origen="whatsapp", riesgo=RIESGO_SIN_COMPROBANTE,
+                  validaciones={"sin_comprobante": True}, **e.model_dump())
     return _dump(erp.registrar_pago(pago, clave_idempotencia=ctx.clave_idempotencia))
+
+
+class EntradaConfirmarComprobante(Entrada):
+    cliente_confirmo: Literal[True] = Field(description="Solo true si el cliente confirmó que los datos son correctos")
+
+
+def _registrar_comprobante(erp: ClienteErp, e: EntradaConfirmarComprobante, ctx) -> Any:
+    """Registra el comprobante que la plataforma ya leyó y validó; el modelo no puede cambiar sus datos ni su riesgo."""
+    if not ctx.pago_pendiente:
+        raise ErrorHerramienta("sin_comprobante", "No hay un comprobante pendiente de confirmar")
+    pago = PagoIn(cliente_id=ctx.cliente_id, **ctx.pago_pendiente)
+    # Misma imagen/transacción = mismo pago, aunque se repita la llamada otro día.
+    clave = hashlib.sha256(f"{ctx.tenant.id}|{pago.banco}|{pago.nro_transaccion}".encode()).hexdigest()
+    creado = erp.registrar_pago(pago, clave_idempotencia=clave)
+    if ctx.al_registrar:
+        ctx.al_registrar(creado.id)
+    ctx.pago_pendiente = None
+    return _dump(creado)
 
 
 # ---------- Soporte ----------
@@ -192,9 +214,13 @@ CATALOGO: dict[str, Herramienta] = {
            "Indica si un comprobante (banco + número de transacción) ya fue registrado antes.",
            EntradaDuplicado, ["pagos"], _pago_duplicado, requiere_cliente=True),
         _h("registrar_pago",
-           "Registra un pago reportado por el cliente. Queda pendiente de validación por una persona; "
-           "nunca se aprueba automáticamente.",
+           "Registra un pago que el cliente reportó solo con texto (sin imagen del comprobante). Queda pendiente de "
+           "validación por una persona; nunca se aprueba automáticamente.",
            EntradaRegistrarPago, ["pagos"], _registrar_pago, escribe=True, requiere_cliente=True),
+        _h("registrar_comprobante",
+           "Registra el comprobante de pago (imagen) que el cliente envió y que ya fue leído y validado. Úsala solo "
+           "después de que el cliente confirme los datos. Queda pendiente de validación por una persona.",
+           EntradaConfirmarComprobante, ["pagos"], _registrar_comprobante, escribe=True, requiere_cliente=True),
         _h("consultar_incidentes",
            "Incidentes o cortes masivos activos en la zona del cliente identificado.",
            SinArgumentos, ["soporte"], _incidentes, requiere_cliente=True),

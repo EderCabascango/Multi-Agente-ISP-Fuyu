@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     llm_confianza_minima: float = Field(default=0.6, ge=0, le=1)  # por debajo, pasa a un humano
     historial_mensajes: int = Field(default=12, ge=1, le=50)
 
+    # Comprobantes de pago
+    comprobante_antiguedad_max_dias: int = Field(default=30, ge=1)  # una fecha más vieja suma riesgo
+    comprobante_retencion_dias: int = Field(default=30, ge=1)  # luego se borra la imagen (se conserva hash y datos)
+
     # Langfuse (trazas, costos por tenant). Sin claves, las trazas quedan desactivadas.
     langfuse_public_key: str = ""
     langfuse_secret_key: str = ""

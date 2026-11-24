@@ -3,6 +3,7 @@
 from datetime import datetime
 
 from sqlalchemy import ARRAY, Boolean, CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, func, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from fuyu.nucleo.db import Base, PorTenant
@@ -26,6 +27,11 @@ class Tenant(Base):
     # API REST del ERP de este ISP (la clave se guarda cifrada).
     erp_url: Mapped[str | None] = mapped_column(String(300))
     erp_clave_cifrada: Mapped[str | None] = mapped_column(Text)
+    # Secreto compartido con el ERP para firmar los eventos que nos envía (HMAC-SHA256), cifrado.
+    erp_webhook_secreto_cifrado: Mapped[str | None] = mapped_column(Text)
+    # Cuentas bancarias donde el ISP recibe pagos: [{"banco": ..., "cuenta": ..., "titular": ...}]. Las usa el
+    # agente de pagos para comprobar que el comprobante fue a una cuenta del ISP.
+    cuentas_pago: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     actualizado: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -34,6 +40,10 @@ class Tenant(Base):
     @property
     def erp_configurado(self) -> bool:
         return bool(self.erp_url and self.erp_clave_cifrada)
+
+    @property
+    def erp_webhook_configurado(self) -> bool:
+        return bool(self.erp_webhook_secreto_cifrado)
 
     @property
     def whatsapp_configurado(self) -> bool:

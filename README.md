@@ -7,7 +7,7 @@ en el documento técnico [docs/Fuyu_Arquitectura_Agentes_IA_ERP_ISP.pdf](docs/Fu
 | Módulo | Agente | Canal | Estado |
 |---|---|---|---|
 | `agentes/asistente` | A1 · Asistente interno (RAG + datos del ERP) | Chat en el ERP | ⏳ P8 |
-| `agentes/pagos` | A2 · Validación de pagos | WhatsApp | ⏳ P4 |
+| `agentes/pagos` | A2 · Validación de pagos | WhatsApp | ✅ P4 |
 | `agentes/soporte` | A2 · Soporte técnico N1 | WhatsApp | ⏳ P7 |
 | `agentes/ventas` | A3 · Ventas (hoy: agenda comercial del tenant Fuyu) | WhatsApp | 🚧 base lista |
 
@@ -21,7 +21,7 @@ en el documento técnico [docs/Fuyu_Arquitectura_Agentes_IA_ERP_ISP.pdf](docs/Fu
 | P1 | Contrato del ERP, ERP simulado y cliente HTTP | ✅ |
 | P2 | Tool Gateway: herramientas con permisos por agente y auditoría | ✅ |
 | P3 | Orquestador LangGraph, router de intención, traspaso a humano, Langfuse | ✅ |
-| P4 | A2 · Pagos | ⏳ |
+| P4 | A2 · Pagos | ✅ |
 | P5 | Cola (Redis) y mensajes multimodales (voz) | ⏳ |
 | P6 | Base de conocimiento (pgvector) | ⏳ |
 | P7 | A2 · Soporte N1 y tickets | ⏳ |

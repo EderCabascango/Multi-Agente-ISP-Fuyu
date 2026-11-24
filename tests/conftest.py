@@ -37,6 +37,8 @@ from sqlalchemy import text  # noqa: E402
 from fuyu.agentes.ventas.leads import obtener_o_crear_lead  # noqa: E402
 from fuyu.agentes.ventas.modelos import HorarioBase  # noqa: E402
 from fuyu.canales.whatsapp.cliente import ClienteSimulado, get_fabrica_clientes  # noqa: E402
+from fuyu.agentes.pagos import modelos as _modelos_pagos  # noqa: E402,F401
+from fuyu.erp import modelos as _modelos_erp  # noqa: E402,F401
 from fuyu.gateway import modelos as _modelos_gateway  # noqa: E402,F401
 from fuyu.main import app  # noqa: E402
 from fuyu.nucleo.db import get_engine, get_sessionmaker  # noqa: E402
@@ -92,7 +94,7 @@ def limpiar():
     yield
     with get_engine().begin() as conn:
         # DELETE en vez de TRUNCATE: con tablas pequeñas es mucho más rápido (sobre todo en Docker/Windows).
-        for tabla in ("llamadas_herramienta", "mensajes", "citas", "bloqueos", "leads", "contactos", "horarios_base"):
+        for tabla in ("eventos_erp", "comprobantes", "llamadas_herramienta", "mensajes", "citas", "bloqueos", "leads", "contactos", "horarios_base"):
             conn.execute(text(f"DELETE FROM {tabla}"))
         # Los tenants que crean los tests desaparecen (en cascada); 'fuyu' vuelve a su estado base.
         conn.execute(text("DELETE FROM tenants WHERE slug <> 'fuyu'"))
@@ -100,7 +102,7 @@ def limpiar():
         conn.execute(text("UPDATE claves_api SET revocada = NULL"))
         conn.execute(
             text("UPDATE tenants SET activo = true, agentes = '{ventas}', nombre = 'Fuyu', ics_token = :ics, "
-                 "whatsapp_phone_number_id = :wa, whatsapp_token_cifrado = NULL WHERE slug = 'fuyu'"),
+                 "whatsapp_phone_number_id = :wa, whatsapp_token_cifrado = NULL, cuentas_pago = '[]'::jsonb, erp_webhook_secreto_cifrado = NULL WHERE slug = 'fuyu'"),
             {"ics": TOKEN_ICS_FUYU, "wa": WHATSAPP_NUMERO_FUYU},
         )
 

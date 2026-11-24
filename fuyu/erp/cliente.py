@@ -123,6 +123,9 @@ class ClienteErp:
     def buscar_clientes(self, *, telefono: str | None = None, cedula: str | None = None, nombre: str | None = None):
         return self._get("/clientes", list[ClienteResumen], telefono=telefono, cedula=cedula, nombre=nombre)
 
+    def cliente(self, cliente_id: int) -> ClienteResumen:
+        return self._get(f"/clientes/{cliente_id}", ClienteResumen)
+
     def estado_cuenta(self, cliente_id: int) -> EstadoCuenta:
         return self._get(f"/clientes/{cliente_id}/estado-cuenta", EstadoCuenta)
 

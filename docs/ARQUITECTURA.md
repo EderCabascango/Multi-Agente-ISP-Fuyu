@@ -54,8 +54,7 @@ Un agente nunca importa a otro: se comunican a través del orquestador.
   que cada agente decida qué decirle al cliente.
 - La url y la clave del ERP de cada ISP viven en su tenant (clave cifrada). Sin configurar, `erp_de_tenant` falla
   con un error explícito, no con datos inventados.
-- El webhook ERP → plataforma (`POST /erp/eventos`, firmado con HMAC) está **definido** en el contrato y se
-  implementa con el agente de pagos (P4).
+- El webhook ERP → plataforma (`POST /erp/eventos`) se implementó en P4 (ver abajo).
 
 ## Tool Gateway (P2, hecho)
 
@@ -104,6 +103,36 @@ un grafo LangGraph: `reglas → clasificar → agente | saludo | traspaso`.
   `tenant:<slug>`; las llamadas al LLM cuelgan de ella con modelo, tokens y costo. Sin claves queda apagado; en prod las
   claves son obligatorias.
 
+## Agente de pagos (P4, hecho)
+
+Una imagen que envía un cliente de un ISP con el módulo `pagos` ya no se rechaza: `agentes/pagos/servicio.py` la procesa
+antes de que intervenga el agente (el modelo no decide nada de esto).
+
+1. **Descarga y valida** la imagen (JPEG/PNG/WebP real, tamaño máximo) con el token del ISP; calcula un hash perceptual (dHash).
+2. **Misma imagen del mismo cliente:** responde «ya la recibí» sin gastar una llamada al modelo.
+3. **Lectura con visión** (modelo grande): `{es_comprobante, legible, banco, nro_transaccion, monto, fecha, cuenta_destino,
+   titular, confianza}`. El texto escrito dentro de la imagen se trata como dato. No es comprobante o es ilegible: texto fijo.
+4. **Validaciones y riesgo (0–100):** imagen reutilizada por otro cliente (+80), transacción de otro cliente en el ERP (+80),
+   cuenta destino fuera de `tenants.cuentas_pago` (+40; sin cuentas configuradas +10), fecha futura (+50) o de más de 30 días
+   (+25), monto sin deuda o mayor que la deuda (+10), lectura dudosa (+25). El monto se clasifica total/parcial/excedente.
+5. **Bloqueos:** reutilización o transacción ajena pasan a una persona (nada se registra); transacción ya registrada a su
+   nombre se le avisa al cliente. El resto solo sube el riesgo.
+6. **Confirmación:** el agente repite los datos leídos y, si el cliente confirma, llama `registrar_comprobante`. Los datos,
+   el hash, el riesgo y las validaciones los pone la plataforma desde el comprobante guardado (`comprobantes.pago`): el modelo
+   no puede cambiar el monto ni su propio puntaje. El pago nace `pendiente_validacion`; **v1 nunca aprueba**. El puntaje no se
+   le dice al cliente ni llega al modelo.
+7. **Pago solo con texto:** `registrar_pago` con riesgo fijo 50 puesto por la plataforma.
+8. **Retención:** `expira` = 30 días; `purgar_imagenes_vencidas` borra la imagen y conserva hash, datos y validaciones.
+
+### Eventos del ERP (P4)
+
+`fuyu/erp/eventos.py`. El ERP avisa a `POST /erp/eventos` con la clave de API del ISP (para saber de qué ISP es) y
+`X-ERP-Signature: sha256=<HMAC del cuerpo crudo>` con un secreto por ISP (`erp_webhook_secreto`, cifrado). Sin secreto
+configurado o con firma mala: 401. El `id` del evento se guarda (`eventos_erp`) y un reenvío se confirma sin avisar de nuevo.
+Avisos al cliente por WhatsApp: `pago.aprobado`, `pago.rechazado` (con motivo), `servicio.reactivado`, `ticket.cerrado`.
+El teléfono sale de `GET /clientes/{id}` (agregado al contrato) y solo se avisa a un contacto que ya conversó con el bot en
+ese ISP. Resultado por evento: `notificado`, `sin_ventana`, `sin_contacto`, `sin_aviso` o `error`.
+
 ## Deuda conocida
 
 | Tema | Situación | Se resuelve en |
@@ -114,7 +143,12 @@ un grafo LangGraph: `reglas → clasificar → agente | saludo | traspaso`.
 | Contrato 1.0 sin validar con el ERP real | Nombres y campos pueden cambiar tras la revisión de Dani; el OpenAPI se regenera | P1b |
 | Retención de `llamadas_herramienta` | Guarda argumentos (pueden incluir datos personales); falta política de purga | P10 |
 | Lead de ventas | El orquestador no crea el `lead` ni usa la agenda de reuniones del tenant Fuyu; el flujo de ventas de ISP usa el ERP (prospecto/orden) | P9 |
-| Pagos sin comprobante | El agente registra pagos por texto con riesgo fijo 50; la imagen, el hash y las validaciones antifraude llegan con P4/P5 | P4 |
+| Antifraude de pagos | Compara el hash contra todos los comprobantes del ISP en Python (últimos 5000); con volumen hay que indexarlo (BK-tree o pg_trgm/bit_count). Sin conciliación bancaria (v2) | P10 |
+| Purga de imágenes | `purgar_imagenes_vencidas` existe pero nadie la programa | P10 |
+| Avisos fuera de la ventana de 24 h | Si el cliente no escribió en 24 h el aviso queda `sin_ventana`: falta enviar con plantilla aprobada por Meta | P10 |
+| Reintento de eventos fallidos | Un evento con resultado `error` no se reintenta (el ERP ya recibió 200) | P10 |
+| Contrato 1.0 | Se agregó `GET /clientes/{id}`: avisar a Dani en la validación del contrato | P1b |
+| Agente de soporte no contratable | `soporte` no está en `IMPLEMENTADOS`, así que el admin no deja asignarlo a un ISP | P7 |
 | Traspaso sin aviso al personal | La bandeja es un endpoint; falta notificar (WhatsApp/ERP) cuando entra una conversación | P10 |
 | Nombres de modelo por defecto | `gpt-4o-mini` / `gpt-4o` son valores por defecto a confirmar con la cuenta real (OpenAI/Azure) | antes del primer ISP |
 | Langfuse sin probar contra un servidor real | Verificado solo el camino apagado y la configuración; falta una corrida con claves reales | antes del primer ISP |

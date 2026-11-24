@@ -200,7 +200,7 @@ def test_mensaje_que_no_es_texto_pide_escribirlo(client, bot, db):
     c = Contacto(tenant_id=tenant_id(), telefono=MARIA)
     db.add(c)
     db.commit()
-    m = MensajeEntrante(message_id="x", telefono=MARIA, tipo="image", texto=None, recibido=datetime.now(timezone.utc))
+    m = MensajeEntrante(message_id="x", telefono=MARIA, tipo="audio", texto=None, recibido=datetime.now(timezone.utc))
     [r] = orq.responder(db, db.get(Tenant, tenant_id()), c, m)
     assert r.texto == SOLO_TEXTO
 

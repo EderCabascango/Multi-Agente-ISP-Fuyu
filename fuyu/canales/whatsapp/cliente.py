@@ -33,6 +33,13 @@ class ClienteWhatsApp(Protocol):
 
     def marcar_leido(self, message_id: str) -> None: ...
 
+    def descargar_media(self, media_id: str) -> tuple[bytes, str]:
+        """Descarga una imagen o documento que envió el cliente. Devuelve (contenido, tipo MIME)."""
+        ...
+
+
+MAX_MEDIA_BYTES = 8 * 1024 * 1024
+
 
 class ClienteMeta:
     def __init__(
@@ -75,6 +82,26 @@ class ClienteMeta:
     def marcar_leido(self, message_id: str) -> None:
         self._post({"messaging_product": "whatsapp", "status": "read", "message_id": message_id})
 
+    def descargar_media(self, media_id: str) -> tuple[bytes, str]:
+        """Meta entrega primero la URL temporal del archivo y luego el archivo (ambos con el token)."""
+        headers = {"Authorization": f"Bearer {self._token}"}
+        base = self.url.removesuffix("/messages").rsplit("/", 1)[0]
+        try:
+            meta = self._http.get(f"{base}/{media_id}", headers=headers)
+            if meta.is_error:
+                raise ErrorWhatsApp(meta.status_code, meta.text[:300])
+            info = meta.json()
+            if int(info.get("file_size") or 0) > MAX_MEDIA_BYTES:
+                raise ErrorWhatsApp(413, "El archivo es demasiado grande")
+            r = self._http.get(info["url"], headers=headers)
+        except httpx.TransportError as e:
+            raise ErrorWhatsApp(0, f"error de red: {e}") from e
+        if r.is_error:
+            raise ErrorWhatsApp(r.status_code, r.text[:300])
+        if len(r.content) > MAX_MEDIA_BYTES:
+            raise ErrorWhatsApp(413, "El archivo es demasiado grande")
+        return r.content, info.get("mime_type") or r.headers.get("content-type", "application/octet-stream")
+
 
 class ClienteSimulado:
     """Guarda lo que se habría enviado, sin llamar a Meta."""
@@ -82,6 +109,7 @@ class ClienteSimulado:
     def __init__(self):
         self.enviados: list[tuple[str, Saliente]] = []
         self.leidos: list[str] = []
+        self.medios: dict[str, tuple[bytes, str]] = {}  # media_id -> (contenido, mime): lo que "descargaría" de Meta
 
     def enviar(self, telefono: str, mensaje: Saliente) -> str | None:
         self.enviados.append((telefono, mensaje))
@@ -89,6 +117,11 @@ class ClienteSimulado:
 
     def marcar_leido(self, message_id: str) -> None:
         self.leidos.append(message_id)
+
+    def descargar_media(self, media_id: str) -> tuple[bytes, str]:
+        if media_id not in self.medios:
+            raise ErrorWhatsApp(404, f"Media {media_id} no disponible en el simulador")
+        return self.medios[media_id]
 
     def textos(self) -> list[str]:
         return [m.legible() for _, m in self.enviados]

@@ -1,5 +1,8 @@
-"""A2 · Validación de pagos
+"""A2 · Agente de pagos: consulta de deuda y validación de comprobantes de pago recibidos por WhatsApp.
 
-Comprobantes por WhatsApp: extracción con visión, validaciones antifraude y bandeja de aprobación humana (fase P4).
-Aún sin implementar: se habilitará exponiendo `modulo` y registrándolo en fuyu/agentes/__init__.py.
+Versión 1: nunca aprueba un pago. Lee el comprobante, puntúa el riesgo y lo deja pendiente para cobranza.
 """
+
+from fuyu.agentes.modulo import ModuloAgente
+
+modulo = ModuloAgente(nombre="pagos", descripcion="Deuda y validación de comprobantes de pago")

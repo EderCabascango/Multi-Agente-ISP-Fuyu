@@ -35,6 +35,12 @@ class TenantIn(BaseModel):
     agentes: Agentes = []
 
 
+class CuentaPago(BaseModel):
+    banco: str = Field(min_length=2, max_length=60)
+    cuenta: str = Field(min_length=4, max_length=40, description="Número de cuenta; se compara por sus últimos dígitos")
+    titular: str | None = Field(default=None, max_length=120)
+
+
 class TenantUpdate(BaseModel):
     nombre: str | None = Field(default=None, min_length=2, max_length=120)
     activo: bool | None = None
@@ -43,6 +49,8 @@ class TenantUpdate(BaseModel):
     whatsapp_token: str | None = Field(default=None, min_length=10, description="Se guarda cifrado y no se vuelve a mostrar")
     erp_url: str | None = Field(default=None, pattern=r"^https?://\S+$", max_length=300, description="Base de la API REST del ERP")
     erp_clave: str | None = Field(default=None, min_length=8, description="Se guarda cifrada y no se vuelve a mostrar")
+    erp_webhook_secreto: str | None = Field(default=None, min_length=16, description="Firma de los eventos del ERP; se guarda cifrado")
+    cuentas_pago: list[CuentaPago] | None = None
 
 
 class TenantOut(BaseModel):
@@ -58,6 +66,8 @@ class TenantOut(BaseModel):
     whatsapp_configurado: bool
     erp_url: str | None
     erp_configurado: bool
+    erp_webhook_configurado: bool
+    cuentas_pago: list[CuentaPago]
     creado: datetime
 
 
@@ -114,12 +124,15 @@ def actualizar(tenant_id: int, datos: TenantUpdate, db: Session = Depends(get_db
     cambios = datos.model_dump(exclude_unset=True)
     token = cambios.pop("whatsapp_token", None)
     erp_clave = cambios.pop("erp_clave", None)
+    secreto_eventos = cambios.pop("erp_webhook_secreto", None)
     for campo, valor in cambios.items():
         setattr(t, campo, valor)
     if token is not None:
         t.whatsapp_token_cifrado = cifrar(token)
     if erp_clave is not None:
         t.erp_clave_cifrada = cifrar(erp_clave)
+    if secreto_eventos is not None:
+        t.erp_webhook_secreto_cifrado = cifrar(secreto_eventos)
     try:
         db.commit()
     except IntegrityError as e:

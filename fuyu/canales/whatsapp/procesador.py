@@ -45,7 +45,7 @@ def _registrar_entrante(db: Session, tenant: Tenant, contacto: Contacto, m: Mens
     return res.scalar() is not None
 
 
-def _registrar_saliente(
+def registrar_saliente(
     db: Session, tenant: Tenant, contacto: Contacto, s: Saliente, wa_message_id: str | None, error: str | None
 ) -> None:
     datos = s.model_dump()
@@ -82,7 +82,7 @@ def procesar_mensaje(
             except ErrorWhatsApp as e:
                 error = str(e)
                 log.error("Fallo al enviar a %s: %s", contacto.telefono, e)
-            _registrar_saliente(db, tenant, contacto, r, wamid, error)
+            registrar_saliente(db, tenant, contacto, r, wamid, error)
         db.commit()
         return respuestas
 

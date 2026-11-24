@@ -7,6 +7,7 @@ from fuyu.agentes.modulo import ModuloAgente
 # nombre -> paquete que expone `modulo`. Los agentes sin implementar no se listan todavía.
 IMPLEMENTADOS = {
     "ventas": "fuyu.agentes.ventas",
+    "pagos": "fuyu.agentes.pagos",
 }
 
 

@@ -4,6 +4,7 @@ import hashlib
 import json
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -42,6 +43,9 @@ class Contexto:
     cliente_id: int | None = None  # se llena con identificar_cliente
     prospecto_id: int | None = None  # se llena con crear_prospecto
     clave_idempotencia: str | None = None  # la fija el gateway en cada llamada
+    # Comprobante leído y validado por la plataforma (PagoIn sin cliente_id), a la espera de que el cliente confirme.
+    pago_pendiente: dict[str, Any] | None = None
+    al_registrar: Callable[[int], None] | None = None  # recibe el id del pago creado en el ERP
 
 
 class ToolGateway:

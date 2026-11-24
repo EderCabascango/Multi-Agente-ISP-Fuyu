@@ -94,6 +94,11 @@ def crear_app_mock(clave: str = CLAVE_MOCK, hoy=date.today) -> FastAPI:
         """Al menos un filtro. Máximo 10 resultados. Puede devolver varios (homónimos): el agente pide la cédula."""
         return erp.buscar_clientes(telefono, cedula, nombre)
 
+    @app.get("/clientes/{cliente_id}", response_model=ClienteResumen, tags=["clientes"], summary="Datos de un cliente")
+    def cliente(cliente_id: int):
+        """Para avisarle por WhatsApp cuando llega un evento del ERP (que solo trae su `cliente_id`)."""
+        return erp.cliente(cliente_id)
+
     @app.get("/clientes/{cliente_id}/estado-cuenta", response_model=EstadoCuenta, tags=["clientes"])
     def estado_cuenta(cliente_id: int):
         return erp.estado_cuenta(cliente_id)

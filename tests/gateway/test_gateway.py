@@ -26,7 +26,8 @@ def nombres(gw) -> set[str]:
 
 def test_cada_agente_ve_solo_sus_herramientas(gateway):
     assert nombres(gateway("pagos")) == {
-        "identificar_cliente", "consultar_estado_cuenta", "consultar_servicio", "verificar_pago_duplicado", "registrar_pago"}
+        "identificar_cliente", "consultar_estado_cuenta", "consultar_servicio", "verificar_pago_duplicado", "registrar_pago",
+        "registrar_comprobante"}
     assert nombres(gateway("soporte")) == {
         "identificar_cliente", "consultar_estado_cuenta", "consultar_servicio", "consultar_incidentes",
         "crear_ticket", "consultar_ticket"}

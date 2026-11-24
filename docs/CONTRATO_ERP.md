@@ -39,6 +39,7 @@ La columna **Fase** indica cuándo los necesitamos (ver plan de implementación)
 | Método y ruta | Para qué | Agente | Fase |
 |---|---|---|---|
 | `GET /clientes?telefono=&cedula=&nombre=` | Identificar al cliente. Al menos un filtro; puede devolver homónimos | todos | 1 |
+| `GET /clientes/{id}` | Datos de un cliente (teléfonos, zona): para avisarle por WhatsApp cuando llega un evento | A2 | 4 |
 | `GET /clientes/{id}/estado-cuenta` | Deuda total, facturas pendientes, días de mora, último pago | A1, A2 | 1 |
 | `GET /clientes/{id}/servicio` | Plan, estado (`activo`, `suspendido_por_deuda`, `suspendido_tecnico`, `cortado`), IP, ONU, NAP | A1, A2 | 1 |
 | `GET /pagos?banco=&nro_transaccion=&cliente_id=` | Detectar comprobantes duplicados | A2 | 1 |
@@ -63,7 +64,7 @@ Detalles que importan:
 ## Eventos del ERP hacia la plataforma (webhook)
 
 Para avisar al cliente por WhatsApp (pago aprobado, ticket resuelto…) el ERP **envía** un evento a la plataforma.
-La plataforma lo recibirá en `POST /erp/eventos` (se implementa en la fase de pagos; aquí queda fijado el formato).
+La plataforma lo recibe en `POST {plataforma}/erp/eventos`, con el header `X-API-Key` (la clave de API del ISP en la plataforma, para saber de qué ISP es) y la firma de abajo.
 
 ```json
 {
@@ -77,6 +78,7 @@ La plataforma lo recibirá en `POST /erp/eventos` (se implementa en la fase de p
 
 - Tipos: `pago.aprobado`, `pago.rechazado`, `ticket.cerrado`, `servicio.reactivado`, `incidente.resuelto`.
 - **Firma:** header `X-ERP-Signature: sha256=<HMAC-SHA256 del cuerpo crudo con el secreto compartido del ISP>`.
+- **Secreto compartido:** lo define el ISP y lo registra la plataforma (`erp_webhook_secreto` en `PATCH /admin/tenants/{id}`); sin él, los eventos se rechazan.
 - **Reenvíos:** si no recibe `200`, reintente con backoff; el `id` es el mismo, la plataforma deduplica.
 - Un evento `pago.aprobado` que deja al cliente al día suele ir seguido de `servicio.reactivado`.
 

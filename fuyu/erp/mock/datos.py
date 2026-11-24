@@ -177,6 +177,10 @@ class BaseErp:
             res.append(self._resumen(cid))
         return res[:10]
 
+    def cliente(self, cid: int) -> dict[str, Any]:
+        self._cliente(cid)
+        return self._resumen(cid)
+
     def _cliente(self, cid: int) -> dict[str, Any]:
         if cid not in self.clientes:
             raise NoExiste("Cliente no encontrado")

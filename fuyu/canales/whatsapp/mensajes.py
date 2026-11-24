@@ -19,7 +19,8 @@ class MensajeEntrante(BaseModel):
     message_id: str
     telefono: str
     tipo: str  # text | interactive | button | image | audio | ...
-    texto: str | None = None  # None si es un tipo que el agente no lee (imagen, audio...)
+    texto: str | None = None  # None si es un tipo que el agente no lee (audio...); en una imagen, su pie de foto
+    media_id: str | None = None  # imagen o documento: se descarga de Meta con este id
     respuesta_id: str | None = None  # id del botón o de la fila de lista que eligió el cliente
     nombre_perfil: str | None = None  # nombre del perfil de WhatsApp (puede no ser el real)
     recibido: datetime
@@ -42,7 +43,7 @@ def extraer_mensajes(payload: dict, phone_number_id: str | None = None) -> Itera
             nombres = {c.get("wa_id"): (c.get("profile") or {}).get("name") for c in value.get("contacts") or []}
             for m in value.get("messages") or []:
                 tipo = m.get("type", "desconocido")
-                texto = respuesta_id = None
+                texto = respuesta_id = media_id = None
                 if tipo == "text":
                     texto = (m.get("text") or {}).get("body")
                 elif tipo == "interactive":
@@ -52,6 +53,9 @@ def extraer_mensajes(payload: dict, phone_number_id: str | None = None) -> Itera
                 elif tipo == "button":  # botón de respuesta rápida de una plantilla
                     b = m.get("button") or {}
                     texto, respuesta_id = b.get("text"), b.get("payload")
+                elif tipo == "image":
+                    img = m.get("image") or {}
+                    texto, media_id = img.get("caption"), img.get("id")
                 try:
                     recibido = datetime.fromtimestamp(int(m.get("timestamp")), UTC)
                 except (TypeError, ValueError):
@@ -62,6 +66,7 @@ def extraer_mensajes(payload: dict, phone_number_id: str | None = None) -> Itera
                     tipo=tipo,
                     texto=texto,
                     respuesta_id=respuesta_id,
+                    media_id=media_id,
                     nombre_perfil=nombres.get(m["from"]),
                     recibido=recibido,
                     phone_number_id=destino,

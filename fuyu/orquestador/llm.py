@@ -5,6 +5,7 @@ la intención y el grande razona y usa herramientas. Con Langfuse configurado ca
 (modelo, tokens y costo) como hija de la traza del mensaje.
 """
 
+import base64
 import json
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
@@ -43,6 +44,12 @@ class ModeloLLM(Protocol):
         self, *, tamano: Tamano, mensajes: list[dict[str, Any]], herramientas: list[dict[str, Any]] | None = None,
         json_estricto: bool = False,
     ) -> RespuestaLLM: ...
+
+
+def mensaje_con_imagen(texto: str, contenido: bytes, mime: str) -> dict[str, Any]:
+    """Un turno de usuario con texto e imagen (visión), en el formato de chat de OpenAI."""
+    url = f"data:{mime};base64,{base64.b64encode(contenido).decode()}"
+    return {"role": "user", "content": [{"type": "text", "text": texto}, {"type": "image_url", "image_url": {"url": url}}]}
 
 
 def a_formato_openai(esquemas: list[dict[str, Any]]) -> list[dict[str, Any]]:

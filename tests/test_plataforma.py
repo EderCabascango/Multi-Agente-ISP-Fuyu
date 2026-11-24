@@ -20,8 +20,8 @@ def test_cargar_agentes_conocidos():
 
 
 def test_agente_desconocido_falla_con_mensaje_claro():
-    with pytest.raises(ValueError, match="pagos"):
-        cargar(["ventas", "pagos"])
+    with pytest.raises(ValueError, match="asistente"):
+        cargar(["ventas", "asistente"])
 
 
 def test_sin_agentes_no_se_exponen_sus_rutas(monkeypatch):
