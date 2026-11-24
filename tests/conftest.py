@@ -37,6 +37,7 @@ from sqlalchemy import text  # noqa: E402
 from fuyu.agentes.ventas.leads import obtener_o_crear_lead  # noqa: E402
 from fuyu.agentes.ventas.modelos import HorarioBase  # noqa: E402
 from fuyu.canales.whatsapp.cliente import ClienteSimulado, get_fabrica_clientes  # noqa: E402
+from fuyu.gateway import modelos as _modelos_gateway  # noqa: E402,F401
 from fuyu.main import app  # noqa: E402
 from fuyu.nucleo.db import get_engine, get_sessionmaker  # noqa: E402
 from fuyu.nucleo.modelos import ClaveApi, Tenant  # noqa: E402
@@ -91,7 +92,7 @@ def limpiar():
     yield
     with get_engine().begin() as conn:
         # DELETE en vez de TRUNCATE: con tablas pequeñas es mucho más rápido (sobre todo en Docker/Windows).
-        for tabla in ("mensajes", "citas", "bloqueos", "leads", "contactos", "horarios_base"):
+        for tabla in ("llamadas_herramienta", "mensajes", "citas", "bloqueos", "leads", "contactos", "horarios_base"):
             conn.execute(text(f"DELETE FROM {tabla}"))
         # Los tenants que crean los tests desaparecen (en cascada); 'fuyu' vuelve a su estado base.
         conn.execute(text("DELETE FROM tenants WHERE slug <> 'fuyu'"))

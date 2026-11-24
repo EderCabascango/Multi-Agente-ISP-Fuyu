@@ -1,0 +1,165 @@
+"""Ejecución de herramientas: permisos, validación, errores seguros y auditoría."""
+
+import hashlib
+import json
+import logging
+import time
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic import ValidationError
+from sqlalchemy.orm import Session
+
+from fuyu.erp.cliente import (
+    ErpConflicto,
+    ErpDatosInvalidos,
+    ErpError,
+    ErpNoAutorizado,
+    ErpNoConfigurado,
+    ErpNoDisponible,
+    ErpNoEncontrado,
+    FabricaErp,
+    erp_de_tenant,
+)
+from fuyu.erp.contrato import AuditoriaIn
+from fuyu.gateway.catalogo import CATALOGO
+from fuyu.gateway.herramienta import ErrorHerramienta, Herramienta, Resultado
+from fuyu.gateway.modelos import LlamadaHerramienta
+from fuyu.nucleo.modelos import Contacto, Tenant
+
+log = logging.getLogger(__name__)
+_MAX_DETALLE = 500
+
+
+@dataclass
+class Contexto:
+    """Con quién y en nombre de quién actúa el agente. Lo fija la plataforma, nunca el modelo."""
+
+    tenant: Tenant
+    agente: str
+    conversacion: str
+    contacto: Contacto | None = None
+    cliente_id: int | None = None  # se llena con identificar_cliente
+    prospecto_id: int | None = None  # se llena con crear_prospecto
+    clave_idempotencia: str | None = None  # la fija el gateway en cada llamada
+
+
+class ToolGateway:
+    def __init__(self, db: Session, contexto: Contexto, fabrica_erp: FabricaErp = erp_de_tenant):
+        self._db = db
+        self.contexto = contexto
+        self._fabrica_erp = fabrica_erp
+
+    # ---- Lo que ve el modelo ----
+
+    def herramientas(self) -> list[Herramienta]:
+        """Solo las del agente, y solo si el ISP contrató ese agente."""
+        if not self._agente_habilitado():
+            return []
+        return [h for h in CATALOGO.values() if self.contexto.agente in h.agentes]
+
+    def esquemas(self) -> list[dict[str, Any]]:
+        return [h.esquema() for h in self.herramientas()]
+
+    # ---- Ejecución ----
+
+    def ejecutar(self, nombre: str, argumentos: dict[str, Any] | None = None) -> Resultado:
+        inicio = time.monotonic()
+        argumentos = argumentos or {}
+        resultado, estado = self._ejecutar(nombre, argumentos)
+        self._auditar(nombre, argumentos, resultado, estado, int((time.monotonic() - inicio) * 1000))
+        return resultado
+
+    def _agente_habilitado(self) -> bool:
+        t = self.contexto.tenant
+        return t.activo and self.contexto.agente in (t.agentes or [])
+
+    def _ejecutar(self, nombre: str, argumentos: dict[str, Any]) -> tuple[Resultado, str]:
+        ctx = self.contexto
+        herramienta = CATALOGO.get(nombre)
+        if herramienta is None:
+            return _falla("herramienta_desconocida", f"No existe la herramienta «{nombre}»"), "denegado"
+        if not self._agente_habilitado() or ctx.agente not in herramienta.agentes:
+            return _falla("no_permitido", "Esta herramienta no está disponible para este agente"), "denegado"
+        try:
+            entrada = herramienta.entrada.model_validate(argumentos)
+        except ValidationError as e:
+            return _falla("argumentos_invalidos", _resumen_validacion(e)), "error"
+        if herramienta.requiere_cliente and ctx.cliente_id is None:
+            return _falla("cliente_no_identificado", "Primero identifique al cliente con identificar_cliente"), "error"
+        try:
+            erp = self._fabrica_erp(ctx.tenant)
+        except ErpNoConfigurado:
+            return _falla("erp_no_configurado", "El ERP de este ISP no está configurado"), "error"
+
+        ctx.clave_idempotencia = self._clave_idempotencia(nombre, argumentos)
+        try:
+            datos = herramienta.ejecutar(erp, entrada, ctx)
+        except ErrorHerramienta as e:
+            return _falla(e.codigo, e.mensaje), "error"
+        except ErpNoEncontrado:
+            return _falla("no_encontrado", "El ERP no encontró lo solicitado"), "error"
+        except (ErpConflicto, ErpDatosInvalidos) as e:
+            return _falla("rechazado_por_erp", e.detalle), "error"
+        except ErpNoAutorizado:
+            log.error("El ERP del tenant %s rechazó la clave de API", ctx.tenant.slug)
+            return _falla("erp_no_disponible", "No se pudo consultar el ERP en este momento"), "error"
+        except (ErpNoDisponible, ErpError):
+            return _falla("erp_no_disponible", "No se pudo consultar el ERP en este momento"), "error"
+
+        if herramienta.escribe:
+            self._auditar_en_erp(erp, herramienta, datos)
+        return Resultado(ok=True, datos=datos), "ok"
+
+    def _clave_idempotencia(self, nombre: str, argumentos: dict[str, Any]) -> str:
+        """Misma conversación + misma herramienta + mismos argumentos = misma operación, aunque se repita."""
+        ctx = self.contexto
+        crudo = json.dumps([ctx.tenant.id, ctx.conversacion, nombre, argumentos], sort_keys=True, default=str)
+        return hashlib.sha256(crudo.encode()).hexdigest()
+
+    def _auditar_en_erp(self, erp, herramienta: Herramienta, datos: Any) -> None:
+        """Mejor esfuerzo: la acción ya ocurrió; un fallo de la bitácora del ERP no debe deshacerla."""
+        ctx = self.contexto
+        try:
+            erp.auditar(
+                AuditoriaIn(
+                    agente=ctx.agente,
+                    accion=f"herramienta.{herramienta.nombre}",
+                    entidad_id=datos.get("id") if isinstance(datos, dict) else None,
+                    conversacion=ctx.conversacion[:64],
+                ),
+                clave_idempotencia=self._clave_idempotencia("auditoria:" + herramienta.nombre, {"d": str(datos)}),
+            )
+        except Exception:
+            log.warning("No se pudo registrar %s en la auditoría del ERP", herramienta.nombre, exc_info=True)
+
+    def _auditar(self, nombre: str, argumentos: dict, r: Resultado, estado: str, ms: int) -> None:
+        ctx = self.contexto
+        try:
+            self._db.add(
+                LlamadaHerramienta(
+                    tenant_id=ctx.tenant.id,
+                    contacto_id=ctx.contacto.id if ctx.contacto else None,
+                    agente=ctx.agente,
+                    herramienta=nombre[:60],
+                    conversacion=ctx.conversacion[:64],
+                    argumentos=json.loads(json.dumps(argumentos, default=str)),
+                    resultado=estado,
+                    codigo=r.codigo,
+                    detalle=(r.mensaje or "")[:_MAX_DETALLE] or None,
+                    duracion_ms=ms,
+                )
+            )
+            self._db.commit()
+        except Exception:
+            self._db.rollback()
+            log.exception("No se pudo guardar la auditoría de %s", nombre)
+
+
+def _falla(codigo: str, mensaje: str) -> Resultado:
+    return Resultado(ok=False, codigo=codigo, mensaje=mensaje)
+
+
+def _resumen_validacion(e: ValidationError) -> str:
+    partes = [f"{'.'.join(str(x) for x in err['loc']) or 'argumentos'}: {err['msg']}" for err in e.errors()[:5]]
+    return "; ".join(partes)

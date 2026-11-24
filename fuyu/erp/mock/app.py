@@ -174,6 +174,10 @@ def crear_app_mock(clave: str = CLAVE_MOCK, hoy=date.today) -> FastAPI:
     def eventos():
         return erp.eventos
 
+    @app.get("/_mock/auditoria", include_in_schema=False)
+    def auditoria():
+        return erp.auditoria
+
     @app.post("/_mock/reiniciar", include_in_schema=False)
     def reiniciar():
         erp.reiniciar()
