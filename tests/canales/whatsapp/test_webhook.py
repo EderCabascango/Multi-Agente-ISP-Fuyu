@@ -3,10 +3,12 @@ import hmac
 import json
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from fuyu.agentes.ventas.modelos import Lead
 from fuyu.canales.whatsapp.modelos import Mensaje
+from fuyu.nucleo.modelos import Contacto, Tenant
+
+from tests.conftest import tenant_id
 
 SECRETO = "secreto-de-test"
 
@@ -87,9 +89,10 @@ def test_mensaje_de_texto_hace_eco(client, cliente_wa, db):
     assert cliente_wa.textos() == ["Eco: Hola, probé el demo"]
     assert cliente_wa.leidos == ["wamid.1"]
 
-    lead = db.scalar(select(Lead))
-    assert lead.telefono == "593982892471"
-    assert lead.ultimo_mensaje_entrante is not None
+    contacto = db.scalar(select(Contacto))
+    assert contacto.telefono == "593982892471"
+    assert contacto.tenant_id == tenant_id()
+    assert contacto.ultimo_mensaje_entrante is not None
     historial = db.scalars(select(Mensaje).order_by(Mensaje.id)).all()
     assert [(m.direccion, m.texto) for m in historial] == [
         ("entrante", "Hola, probé el demo"), ("saliente", "Eco: Hola, probé el demo")]
@@ -138,11 +141,19 @@ def test_estados_de_entrega_no_responden(client, cliente_wa, db):
         "statuses": [{"id": "wamid.X", "status": "delivered", "recipient_id": "593982892471"}]}}]}]}
     assert enviar(client, datos).status_code == 200
     assert cliente_wa.enviados == []
-    assert db.scalar(select(Lead)) is None
+    assert db.scalar(select(Contacto)) is None
 
 
-def test_otro_numero_de_negocio_se_ignora(client, cliente_wa):
+def test_numero_sin_tenant_se_ignora(client, cliente_wa, db):
     enviar(client, payload(texto("Hola"), phone_number_id="999"))
+    assert cliente_wa.enviados == []
+    assert db.scalar(select(Contacto)) is None
+
+
+def test_tenant_inactivo_no_responde(client, cliente_wa, db):
+    db.execute(update(Tenant).where(Tenant.slug == "fuyu").values(activo=False))
+    db.commit()
+    enviar(client, payload(texto("Hola")))
     assert cliente_wa.enviados == []
 
 
@@ -154,17 +165,17 @@ def test_mensaje_interactivo_de_prueba(client, cliente_wa):
 
 def test_error_al_enviar_no_rompe_y_queda_registrado(client, db):
     from fuyu.main import app
-    from fuyu.canales.whatsapp.cliente import ClienteSimulado, ErrorWhatsApp, get_cliente
+    from fuyu.canales.whatsapp.cliente import ClienteSimulado, ErrorWhatsApp, get_fabrica_clientes
 
     class ClienteQueFalla(ClienteSimulado):
         def enviar(self, telefono, mensaje):
             raise ErrorWhatsApp(400, "Recipient not in allowed list")
 
-    app.dependency_overrides[get_cliente] = lambda: ClienteQueFalla()
+    app.dependency_overrides[get_fabrica_clientes] = lambda: (lambda tenant: ClienteQueFalla())
     try:
         assert enviar(client, payload(texto("Hola"))).status_code == 200
     finally:
-        app.dependency_overrides.pop(get_cliente, None)
+        app.dependency_overrides.pop(get_fabrica_clientes, None)
     saliente = db.scalar(select(Mensaje).where(Mensaje.direccion == "saliente"))
     assert saliente.wa_message_id is None
     assert "Recipient not in allowed list" in saliente.datos["error"]

@@ -14,10 +14,10 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from fuyu.nucleo.db import Base
+from fuyu.nucleo.db import Base, PorTenant
+from fuyu.nucleo.modelos import Contacto
 
 ETAPAS = ("nuevo", "calificado", "cita_agendada", "cliente", "descartado")
-MODOS = ("bot", "humano")
 MODALIDADES = ("virtual", "presencial")
 ESTADOS_CITA = ("pendiente", "confirmada", "cancelada", "realizada", "no_asistio")
 
@@ -26,7 +26,7 @@ def _en(columna: str, valores: tuple[str, ...]) -> str:
     return f"{columna} IN ({', '.join(repr(v) for v in valores)})"
 
 
-class HorarioBase(Base):
+class HorarioBase(PorTenant, Base):
     """Disponibilidad semanal, en hora local. dia_semana: 0 = lunes ... 6 = domingo."""
 
     __tablename__ = "horarios_base"
@@ -41,7 +41,7 @@ class HorarioBase(Base):
     hora_fin: Mapped[time] = mapped_column(Time)
 
 
-class Bloqueo(Base):
+class Bloqueo(PorTenant, Base):
     __tablename__ = "bloqueos"
     __table_args__ = (CheckConstraint("fin > inicio", name="ck_bloqueos_rango"),)
 
@@ -51,32 +51,40 @@ class Bloqueo(Base):
     motivo: Mapped[str | None] = mapped_column(String(200))
 
 
-class Lead(Base):
+class Lead(PorTenant, Base):
+    """Datos comerciales de un contacto. Teléfono, nombre y modo bot/humano viven en el Contacto."""
+
     __tablename__ = "leads"
-    __table_args__ = (
-        CheckConstraint(_en("etapa", ETAPAS), name="ck_leads_etapa"),
-        CheckConstraint(_en("modo", MODOS), name="ck_leads_modo"),
-    )
+    __table_args__ = (CheckConstraint(_en("etapa", ETAPAS), name="ck_leads_etapa"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    telefono: Mapped[str] = mapped_column(String(20), unique=True)
-    nombre: Mapped[str | None] = mapped_column(String(120))
+    contacto_id: Mapped[int] = mapped_column(ForeignKey("contactos.id", ondelete="CASCADE"), unique=True)
     ciudad: Mapped[str | None] = mapped_column(String(120))
     rubro: Mapped[str | None] = mapped_column(String(200))
     problema: Mapped[str | None] = mapped_column(Text)
     etapa: Mapped[str] = mapped_column(String(20), default="nuevo", server_default="nuevo")
-    modo: Mapped[str] = mapped_column(String(10), default="bot", server_default="bot")
-    # Para la ventana de 24 h de WhatsApp (Fase 6).
-    ultimo_mensaje_entrante: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     actualizado: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
 
+    contacto: Mapped[Contacto] = relationship(lazy="joined")
     citas: Mapped[list["Cita"]] = relationship(back_populates="lead")
 
+    @property
+    def telefono(self) -> str:
+        return self.contacto.telefono
 
-class Cita(Base):
+    @property
+    def nombre(self) -> str | None:
+        return self.contacto.nombre
+
+    @property
+    def modo(self) -> str:
+        return self.contacto.modo
+
+
+class Cita(PorTenant, Base):
     """La restricción de exclusión anti-solape vive en la migración 0001 (EXCLUDE USING gist)."""
 
     __tablename__ = "citas"

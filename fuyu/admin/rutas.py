@@ -1,0 +1,158 @@
+"""Operación de la plataforma por el superadmin (ADMIN_API_KEY): ISPs, módulos contratados, WhatsApp y claves."""
+
+import secrets
+from datetime import datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import AfterValidator, BaseModel, Field
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from fuyu.agentes import IMPLEMENTADOS
+from fuyu.nucleo.db import get_db
+from fuyu.nucleo.modelos import ClaveApi, Tenant
+from fuyu.nucleo.secretos import cifrar
+from fuyu.nucleo.seguridad import generar_clave, requiere_superadmin
+
+router = APIRouter(prefix="/admin", tags=["admin de plataforma"], dependencies=[Depends(requiere_superadmin)])
+
+
+def _agentes_validos(agentes: list[str]) -> list[str]:
+    desconocidos = [a for a in agentes if a not in IMPLEMENTADOS]
+    if desconocidos:
+        raise ValueError(f"Módulos desconocidos: {', '.join(desconocidos)}. Disponibles: {', '.join(IMPLEMENTADOS)}")
+    return sorted(set(agentes))
+
+
+Agentes = Annotated[list[str], AfterValidator(_agentes_validos)]
+
+
+class TenantIn(BaseModel):
+    slug: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$", description="Identificador corto: minúsculas, números y guiones")
+    nombre: str = Field(min_length=2, max_length=120)
+    agentes: Agentes = []
+
+
+class TenantUpdate(BaseModel):
+    nombre: str | None = Field(default=None, min_length=2, max_length=120)
+    activo: bool | None = None
+    agentes: Agentes | None = None
+    whatsapp_phone_number_id: str | None = Field(default=None, pattern=r"^\d{5,32}$")
+    whatsapp_token: str | None = Field(default=None, min_length=10, description="Se guarda cifrado y no se vuelve a mostrar")
+
+
+class TenantOut(BaseModel):
+    model_config = {"from_attributes": True}
+
+    id: int
+    slug: str
+    nombre: str
+    activo: bool
+    agentes: list[str]
+    ics_token: str
+    whatsapp_phone_number_id: str | None
+    whatsapp_configurado: bool
+    creado: datetime
+
+
+class ClaveIn(BaseModel):
+    nombre: str = Field(min_length=2, max_length=80, examples=["ERP producción"])
+
+
+class ClaveOut(BaseModel):
+    model_config = {"from_attributes": True}
+
+    id: int
+    nombre: str
+    prefijo: str
+    creada: datetime
+    revocada: datetime | None
+
+
+class ClaveCreada(ClaveOut):
+    clave: str = Field(description="Se muestra solo esta vez; guárdela en un lugar seguro")
+
+
+def _tenant(db: Session, tenant_id: int) -> Tenant:
+    t = db.get(Tenant, tenant_id)
+    if t is None:
+        raise HTTPException(404, "Tenant no encontrado")
+    return t
+
+
+@router.get("/tenants", response_model=list[TenantOut])
+def listar(db: Session = Depends(get_db)):
+    return db.scalars(select(Tenant).order_by(Tenant.id)).all()
+
+
+@router.post("/tenants", response_model=TenantOut, status_code=status.HTTP_201_CREATED)
+def crear(datos: TenantIn, db: Session = Depends(get_db)):
+    t = Tenant(slug=datos.slug, nombre=datos.nombre, agentes=datos.agentes, ics_token=secrets.token_urlsafe(32))
+    db.add(t)
+    try:
+        db.commit()
+    except IntegrityError as e:
+        db.rollback()
+        raise HTTPException(409, f"Ya existe un tenant con el slug '{datos.slug}'") from e
+    return t
+
+
+@router.get("/tenants/{tenant_id}", response_model=TenantOut)
+def ver(tenant_id: int, db: Session = Depends(get_db)):
+    return _tenant(db, tenant_id)
+
+
+@router.patch("/tenants/{tenant_id}", response_model=TenantOut)
+def actualizar(tenant_id: int, datos: TenantUpdate, db: Session = Depends(get_db)):
+    t = _tenant(db, tenant_id)
+    cambios = datos.model_dump(exclude_unset=True)
+    token = cambios.pop("whatsapp_token", None)
+    for campo, valor in cambios.items():
+        setattr(t, campo, valor)
+    if token is not None:
+        t.whatsapp_token_cifrado = cifrar(token)
+    try:
+        db.commit()
+    except IntegrityError as e:
+        db.rollback()
+        raise HTTPException(409, "Ese número de WhatsApp ya pertenece a otro tenant") from e
+    return t
+
+
+@router.post("/tenants/{tenant_id}/rotar-ics", response_model=TenantOut)
+def rotar_ics(tenant_id: int, db: Session = Depends(get_db)):
+    """Invalida el link del calendario iCal anterior y genera uno nuevo."""
+    t = _tenant(db, tenant_id)
+    t.ics_token = secrets.token_urlsafe(32)
+    db.commit()
+    return t
+
+
+@router.get("/tenants/{tenant_id}/claves", response_model=list[ClaveOut])
+def listar_claves(tenant_id: int, db: Session = Depends(get_db)):
+    _tenant(db, tenant_id)
+    return db.scalars(select(ClaveApi).where(ClaveApi.tenant_id == tenant_id).order_by(ClaveApi.id)).all()
+
+
+@router.post("/tenants/{tenant_id}/claves", response_model=ClaveCreada, status_code=status.HTTP_201_CREATED)
+def crear_clave(tenant_id: int, datos: ClaveIn, db: Session = Depends(get_db)):
+    _tenant(db, tenant_id)
+    clave, prefijo, hash_ = generar_clave()
+    registro = ClaveApi(tenant_id=tenant_id, nombre=datos.nombre, prefijo=prefijo, hash=hash_)
+    db.add(registro)
+    db.commit()
+    return ClaveCreada(
+        id=registro.id, nombre=registro.nombre, prefijo=prefijo, creada=registro.creada, revocada=None, clave=clave
+    )
+
+
+@router.delete("/tenants/{tenant_id}/claves/{clave_id}", status_code=204)
+def revocar_clave(tenant_id: int, clave_id: int, db: Session = Depends(get_db)):
+    c = db.scalar(select(ClaveApi).where(ClaveApi.id == clave_id, ClaveApi.tenant_id == tenant_id))
+    if c is None:
+        raise HTTPException(404, "Clave no encontrada")
+    if c.revocada is None:
+        c.revocada = func.now()
+        db.commit()

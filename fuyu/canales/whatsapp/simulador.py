@@ -1,4 +1,4 @@
-"""POST /simular: conversa con el agente sin WhatsApp real. Solo existe con ENTORNO=dev o test."""
+"""POST /simular: conversa, como el tenant de la clave, con el agente sin WhatsApp real. Solo existe con ENTORNO=dev o test."""
 
 import uuid
 from datetime import datetime
@@ -8,7 +8,8 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy.orm import Session
 
 from fuyu.nucleo.db import get_db
-from fuyu.nucleo.seguridad import requiere_admin
+from fuyu.nucleo.modelos import Tenant
+from fuyu.nucleo.seguridad import tenant_actual
 from fuyu.nucleo.telefonos import TelefonoInvalido, normalizar_telefono
 from fuyu.nucleo.tiempo import obtener_ahora
 from fuyu.agentes.base import Agente, get_agente
@@ -16,7 +17,7 @@ from fuyu.canales.whatsapp.cliente import ClienteSimulado
 from fuyu.canales.whatsapp.mensajes import MensajeEntrante
 from fuyu.canales.whatsapp.procesador import procesar_mensaje
 
-router = APIRouter(tags=["simulación"], dependencies=[Depends(requiere_admin)])
+router = APIRouter(tags=["simulación"])
 
 
 class SimularIn(BaseModel):
@@ -50,6 +51,7 @@ def simular(
     db: Session = Depends(get_db),
     agente: Agente = Depends(get_agente),
     ahora: datetime = Depends(obtener_ahora),
+    tenant: Tenant = Depends(tenant_actual),
 ):
     try:
         tel = normalizar_telefono(datos.telefono)
@@ -64,7 +66,7 @@ def simular(
         recibido=ahora,
     )
     cliente = ClienteSimulado()
-    respuestas = procesar_mensaje(db, entrante, agente, cliente) or []
+    respuestas = procesar_mensaje(db, tenant, entrante, agente, cliente) or []
     return SimularOut(
         telefono=tel,
         respuestas=[

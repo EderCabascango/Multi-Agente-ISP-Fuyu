@@ -1,13 +1,19 @@
 from collections.abc import Iterator
 
-from sqlalchemy import Engine, create_engine
-from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy import Engine, ForeignKey, create_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from fuyu.nucleo.config import get_settings
 
 
 class Base(DeclarativeBase):
     pass
+
+
+class PorTenant:
+    """Toda tabla de datos de un ISP lleva tenant_id; ninguna consulta debe omitir el filtro."""
+
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
 
 
 _engine: Engine | None = None

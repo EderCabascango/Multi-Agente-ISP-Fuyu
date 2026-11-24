@@ -16,7 +16,6 @@ class Settings(BaseSettings):
     agentes_habilitados: str = "ventas"
 
     admin_api_key: str = Field(min_length=8)
-    ics_token: str = Field(min_length=8)
 
     tz_negocio: str = "America/Guayaquil"
     pais_telefono: str = "593"
@@ -26,9 +25,12 @@ class Settings(BaseSettings):
     meet_base_url: str = "https://meet.jit.si"
     meet_prefijo: str = "fuyu"
 
-    # WhatsApp Cloud API (Meta). En dev pueden ir vacíos: los mensajes salientes se escriben en el log.
-    whatsapp_token: str = ""
-    whatsapp_phone_number_id: str = ""
+    # Clave Fernet para cifrar secretos de los tenants en la base (p. ej. el token de WhatsApp).
+    #   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    clave_secretos: str = ""
+
+    # WhatsApp Cloud API (Meta): lo que es de la app de Meta, común a todos los tenants.
+    # El número (phone_number_id) y el token de cada ISP viven en su tenant.
     whatsapp_app_secret: str = ""
     whatsapp_verify_token: str = ""
     whatsapp_api_version: str = "v23.0"
@@ -44,10 +46,10 @@ class Settings(BaseSettings):
         return v
 
     @model_validator(mode="after")
-    def _whatsapp_en_prod(self):
+    def _secretos_en_prod(self):
         if self.entorno == "prod":
             faltan = [
-                n for n in ("whatsapp_token", "whatsapp_phone_number_id", "whatsapp_app_secret", "whatsapp_verify_token")
+                n for n in ("whatsapp_app_secret", "whatsapp_verify_token", "clave_secretos")
                 if not getattr(self, n)
             ]
             if faltan:
@@ -61,10 +63,6 @@ class Settings(BaseSettings):
     @property
     def es_dev(self) -> bool:
         return self.entorno in ("dev", "test")
-
-    @property
-    def whatsapp_configurado(self) -> bool:
-        return bool(self.whatsapp_token and self.whatsapp_phone_number_id)
 
 
 @lru_cache

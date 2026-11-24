@@ -10,7 +10,7 @@ from fastapi.responses import PlainTextResponse
 
 from fuyu.nucleo.config import get_settings
 from fuyu.agentes.base import Agente, get_agente
-from fuyu.canales.whatsapp.cliente import ClienteWhatsApp, get_cliente
+from fuyu.canales.whatsapp.cliente import FabricaClientes, get_fabrica_clientes
 from fuyu.canales.whatsapp.procesador import procesar_payload
 
 log = logging.getLogger(__name__)
@@ -42,7 +42,7 @@ async def recibir(
     request: Request,
     background: BackgroundTasks,
     agente: Agente = Depends(get_agente),
-    cliente: ClienteWhatsApp = Depends(get_cliente),
+    fabrica: FabricaClientes = Depends(get_fabrica_clientes),
 ):
     cuerpo = await request.body()
     if not firma_valida(cuerpo, request.headers.get("X-Hub-Signature-256"), get_settings().whatsapp_app_secret):
@@ -53,5 +53,5 @@ async def recibir(
     except ValueError as e:
         raise HTTPException(400, "JSON inválido") from e
     # Respondemos 200 de inmediato; el agente trabaja después (Meta reintenta si tardamos).
-    background.add_task(procesar_payload, payload, agente, cliente)
+    background.add_task(procesar_payload, payload, agente, fabrica)
     return {"status": "ok"}

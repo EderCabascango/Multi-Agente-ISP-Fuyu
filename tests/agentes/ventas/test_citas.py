@@ -9,9 +9,9 @@ from sqlalchemy.exc import IntegrityError
 from fuyu.agentes.ventas.calendario import servicio
 from fuyu.agentes.ventas.calendario.reuniones import JitsiGenerador
 from fuyu.nucleo.db import get_sessionmaker
-from fuyu.agentes.ventas.modelos import Cita, Lead
+from fuyu.agentes.ventas.modelos import Cita
 from fuyu.nucleo.tiempo import UTC, local
-from tests.conftest import AHORA
+from tests.conftest import AHORA, nuevo_lead, tenant_id
 
 LINK = re.compile(r"^https://meet\.jit\.si/fuyu-[a-z0-9]{12}$")
 
@@ -176,22 +176,21 @@ def test_listar_citas_por_rango(client, horario_semanal, lead):
 # ---------- Garantía de la base de datos ----------
 
 def test_la_base_rechaza_solapes_aunque_se_salte_la_validacion(db, lead):
-    db.add(Cita(lead_id=lead.id, inicio=local(2026, 11, 13, 10), fin=local(2026, 11, 13, 10, 30)))
+    db.add(Cita(tenant_id=tenant_id(), lead_id=lead.id, inicio=local(2026, 11, 13, 10), fin=local(2026, 11, 13, 10, 30)))
     db.commit()
-    db.add(Cita(lead_id=lead.id, inicio=local(2026, 11, 13, 10, 10), fin=local(2026, 11, 13, 10, 40)))
+    db.add(Cita(tenant_id=tenant_id(), lead_id=lead.id, inicio=local(2026, 11, 13, 10, 10), fin=local(2026, 11, 13, 10, 40)))
     with pytest.raises(IntegrityError, match="citas_sin_solape"):
         db.commit()
     db.rollback()
     # Una cancelada sí puede coincidir
-    db.add(Cita(lead_id=lead.id, inicio=local(2026, 11, 13, 10), fin=local(2026, 11, 13, 10, 30), estado="cancelada"))
+    db.add(Cita(tenant_id=tenant_id(), lead_id=lead.id, inicio=local(2026, 11, 13, 10), fin=local(2026, 11, 13, 10, 30), estado="cancelada"))
     db.commit()
 
 
 def test_peticiones_simultaneas_solo_una_gana(horario_semanal, db):
-    leads = [Lead(telefono=f"59399000000{i}", nombre=f"Cliente {i}") for i in range(5)]
-    db.add_all(leads)
-    db.commit()
+    leads = [nuevo_lead(db, f"59399000000{i}", f"Cliente {i}") for i in range(5)]
     ids = [l.id for l in leads]
+    tid = tenant_id()
 
     barrera = threading.Barrier(len(ids))
     resultados: list[str] = []
@@ -202,7 +201,7 @@ def test_peticiones_simultaneas_solo_una_gana(horario_semanal, db):
         try:
             barrera.wait()
             servicio.crear_cita(
-                s, lead_id=lead_id, inicio=local(2026, 11, 13, 10), ahora=AHORA, generador=JitsiGenerador()
+                s, tenant_id=tid, lead_id=lead_id, inicio=local(2026, 11, 13, 10), ahora=AHORA, generador=JitsiGenerador()
             )
             r = "ok"
         except servicio.ConflictoHorario:

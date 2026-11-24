@@ -23,11 +23,14 @@ class MensajeEntrante(BaseModel):
     respuesta_id: str | None = None  # id del botón o de la fila de lista que eligió el cliente
     nombre_perfil: str | None = None  # nombre del perfil de WhatsApp (puede no ser el real)
     recibido: datetime
+    phone_number_id: str | None = None  # número de WhatsApp del ISP que recibió el mensaje
     crudo: dict = Field(default_factory=dict, exclude=True)
 
 
 def extraer_mensajes(payload: dict, phone_number_id: str | None = None) -> Iterator[MensajeEntrante]:
-    """Recorre el payload del webhook. Ignora estados (entregado/leído) y otros números."""
+    """Recorre el payload del webhook. Ignora estados (entregado/leído).
+
+    Con phone_number_id solo devuelve los mensajes dirigidos a ese número."""
     for entry in payload.get("entry") or []:
         for change in entry.get("changes") or []:
             if change.get("field") != "messages":
@@ -61,6 +64,7 @@ def extraer_mensajes(payload: dict, phone_number_id: str | None = None) -> Itera
                     respuesta_id=respuesta_id,
                     nombre_perfil=nombres.get(m["from"]),
                     recibido=recibido,
+                    phone_number_id=destino,
                     crudo=m,
                 )
 

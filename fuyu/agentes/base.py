@@ -9,20 +9,24 @@ from typing import Protocol
 
 from sqlalchemy.orm import Session
 
-from fuyu.agentes.ventas.modelos import Lead  # TODO(P0): pasará a un Contacto genérico, no a Lead
+from fuyu.nucleo.modelos import Contacto, Tenant
 from fuyu.canales.whatsapp.mensajes import Boton, Botones, FilaLista, Lista, MensajeEntrante, Saliente, SeccionLista, Texto
 
 SOLO_TEXTO = "Mi estimado/a, por ahora solo puedo leer mensajes de texto. ¿Me lo podría escribir, por favor? 🙏"
 
 
 class Agente(Protocol):
-    def responder(self, db: Session, lead: Lead, mensaje: MensajeEntrante) -> list[Saliente]: ...
+    def responder(
+        self, db: Session, tenant: Tenant, contacto: Contacto, mensaje: MensajeEntrante
+    ) -> list[Saliente]: ...
 
 
 class AgenteEco:
     """Repite lo que llega. 'botones' y 'lista' devuelven mensajes interactivos de prueba."""
 
-    def responder(self, db: Session, lead: Lead, mensaje: MensajeEntrante) -> list[Saliente]:
+    def responder(
+        self, db: Session, tenant: Tenant, contacto: Contacto, mensaje: MensajeEntrante
+    ) -> list[Saliente]:
         if mensaje.texto is None:
             return [Texto(texto=SOLO_TEXTO)]
         t = mensaje.texto.strip().lower()

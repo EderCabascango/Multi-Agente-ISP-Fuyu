@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from fuyu import __version__
+from fuyu.admin import rutas as admin
 from fuyu.agentes import cargar
 from fuyu.canales.whatsapp import simulador, webhook
 from fuyu.nucleo.config import get_settings
@@ -20,6 +21,7 @@ def create_app() -> FastAPI:
     def health():
         return {"status": "ok", "version": __version__, "agentes": settings.lista_agentes}
 
+    app.include_router(admin.router)
     app.include_router(webhook.router)
     if settings.es_dev:
         app.include_router(simulador.router)

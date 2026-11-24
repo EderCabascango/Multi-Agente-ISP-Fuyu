@@ -12,7 +12,7 @@ import pytest
 from fuyu.agentes.ventas.calendario import servicio
 from fuyu.agentes.ventas.calendario.reuniones import JitsiGenerador
 from fuyu.nucleo.tiempo import local
-from tests.conftest import AHORA
+from tests.conftest import AHORA, tenant_id
 
 RAIZ = Path(__file__).resolve().parents[3]
 PAQUETE = RAIZ / "fuyu"
@@ -32,18 +32,18 @@ def test_funciones_del_agente_no_aceptan_forzar(funcion):
 
 def test_pasar_forzar_al_servicio_del_agente_falla(db, lead):
     with pytest.raises(TypeError):
-        servicio.crear_cita(db, lead_id=lead.id, inicio=local(2026, 11, 14, 10), ahora=AHORA,
+        servicio.crear_cita(db, tenant_id=tenant_id(), lead_id=lead.id, inicio=local(2026, 11, 14, 10), ahora=AHORA,
                             generador=JitsiGenerador(), forzar=True)
 
 
 def test_servicio_del_agente_siempre_valida(db, lead, horario_semanal):
     with pytest.raises(servicio.HorarioNoDisponible):  # sábado
-        servicio.crear_cita(db, lead_id=lead.id, inicio=local(2026, 11, 14, 10), ahora=AHORA,
+        servicio.crear_cita(db, tenant_id=tenant_id(), lead_id=lead.id, inicio=local(2026, 11, 14, 10), ahora=AHORA,
                             generador=JitsiGenerador())
-    cita = servicio.crear_cita(db, lead_id=lead.id, inicio=local(2026, 11, 13, 10), ahora=AHORA,
+    cita = servicio.crear_cita(db, tenant_id=tenant_id(), lead_id=lead.id, inicio=local(2026, 11, 13, 10), ahora=AHORA,
                                generador=JitsiGenerador())
     with pytest.raises(servicio.HorarioNoDisponible):  # reprogramar a sábado
-        servicio.actualizar_cita(db, cita.id, ahora=AHORA, generador=JitsiGenerador(),
+        servicio.actualizar_cita(db, tenant_id(), cita.id, ahora=AHORA, generador=JitsiGenerador(),
                                  inicio=local(2026, 11, 14, 10))
 
 

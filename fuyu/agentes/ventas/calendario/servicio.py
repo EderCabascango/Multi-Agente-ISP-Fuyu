@@ -44,21 +44,28 @@ def _solapa(a_ini: datetime, a_fin: datetime, b_ini: datetime, b_fin: datetime) 
     return a_ini < b_fin and b_ini < a_fin
 
 
-def _citas_activas_en(db: Session, desde: datetime, hasta: datetime, excluir_id: int | None = None):
-    q = select(Cita).where(Cita.estado != "cancelada", Cita.inicio < hasta, Cita.fin > desde)
+def _citas_activas_en(
+    db: Session, tenant_id: int, desde: datetime, hasta: datetime, excluir_id: int | None = None
+):
+    q = select(Cita).where(
+        Cita.tenant_id == tenant_id, Cita.estado != "cancelada", Cita.inicio < hasta, Cita.fin > desde
+    )
     if excluir_id is not None:
         q = q.where(Cita.id != excluir_id)
     return db.scalars(q).all()
 
 
-def _bloqueos_en(db: Session, desde: datetime, hasta: datetime):
-    return db.scalars(select(Bloqueo).where(Bloqueo.inicio < hasta, Bloqueo.fin > desde)).all()
+def _bloqueos_en(db: Session, tenant_id: int, desde: datetime, hasta: datetime):
+    return db.scalars(
+        select(Bloqueo).where(Bloqueo.tenant_id == tenant_id, Bloqueo.inicio < hasta, Bloqueo.fin > desde)
+    ).all()
 
 
 # ---------- Disponibilidad ----------
 
 def calcular_huecos(
     db: Session,
+    tenant_id: int,
     desde: datetime,
     hasta: datetime,
     ahora: datetime,
@@ -75,11 +82,11 @@ def calcular_huecos(
         return []
 
     por_dia: dict[int, list[HorarioBase]] = defaultdict(list)
-    for h in db.scalars(select(HorarioBase)).all():
+    for h in db.scalars(select(HorarioBase).where(HorarioBase.tenant_id == tenant_id)).all():
         por_dia[h.dia_semana].append(h)
 
-    ocupados = [(b.inicio, b.fin) for b in _bloqueos_en(db, desde, hasta)]
-    ocupados += [(c.inicio, c.fin) for c in _citas_activas_en(db, desde, hasta)]
+    ocupados = [(b.inicio, b.fin) for b in _bloqueos_en(db, tenant_id, desde, hasta)]
+    ocupados += [(c.inicio, c.fin) for c in _citas_activas_en(db, tenant_id, desde, hasta)]
 
     tz = zona()
     huecos: set[tuple[datetime, datetime]] = set()
@@ -102,24 +109,28 @@ def calcular_huecos(
     return sorted(huecos)
 
 
-def _validar_horario(db: Session, inicio: datetime, fin: datetime, ahora: datetime) -> None:
+def _validar_horario(db: Session, tenant_id: int, inicio: datetime, fin: datetime, ahora: datetime) -> None:
     if inicio < _minimo_permitido(ahora):
         horas = get_settings().anticipacion_min_horas
         raise HorarioNoDisponible(f"La cita debe agendarse con al menos {horas:g} h de anticipación")
 
     ini_l, fin_l = a_local(inicio), a_local(fin)
-    franjas = db.scalars(select(HorarioBase).where(HorarioBase.dia_semana == ini_l.weekday())).all()
+    franjas = db.scalars(select(HorarioBase).where(
+        HorarioBase.tenant_id == tenant_id, HorarioBase.dia_semana == ini_l.weekday()
+    )).all()
     dentro = ini_l.date() == fin_l.date() and any(
         f.hora_inicio <= ini_l.time() and fin_l.time() <= f.hora_fin for f in franjas
     )
     if not dentro:
         raise HorarioNoDisponible("El horario está fuera de la disponibilidad semanal")
-    if _bloqueos_en(db, inicio, fin):
+    if _bloqueos_en(db, tenant_id, inicio, fin):
         raise HorarioNoDisponible("El horario cae en un bloqueo")
 
 
-def _validar_sin_choque(db: Session, inicio: datetime, fin: datetime, excluir_id: int | None = None) -> None:
-    if _citas_activas_en(db, inicio, fin, excluir_id):
+def _validar_sin_choque(
+    db: Session, tenant_id: int, inicio: datetime, fin: datetime, excluir_id: int | None = None
+) -> None:
+    if _citas_activas_en(db, tenant_id, inicio, fin, excluir_id):
         raise ConflictoHorario("Ya existe una cita en ese horario")
 
 
@@ -140,8 +151,10 @@ def _commit(db: Session) -> None:
 
 # ---------- Citas ----------
 
-def obtener_cita(db: Session, cita_id: int) -> Cita:
-    cita = db.get(Cita, cita_id, options=[selectinload(Cita.lead)])
+def obtener_cita(db: Session, tenant_id: int, cita_id: int) -> Cita:
+    cita = db.scalar(
+        select(Cita).options(selectinload(Cita.lead)).where(Cita.id == cita_id, Cita.tenant_id == tenant_id)
+    )
     if cita is None:
         raise NoEncontrado(f"No existe la cita {cita_id}")
     return cita
@@ -149,11 +162,12 @@ def obtener_cita(db: Session, cita_id: int) -> Cita:
 
 def listar_citas(
     db: Session,
+    tenant_id: int,
     desde: datetime | None = None,
     hasta: datetime | None = None,
     estado: str | None = None,
 ) -> list[Cita]:
-    q = select(Cita).options(selectinload(Cita.lead)).order_by(Cita.inicio)
+    q = select(Cita).options(selectinload(Cita.lead)).where(Cita.tenant_id == tenant_id).order_by(Cita.inicio)
     if desde is not None:
         q = q.where(Cita.fin > desde)
     if hasta is not None:
@@ -180,6 +194,7 @@ def _asignar_modalidad(cita: Cita, lead: Lead, generador: GeneradorLinks) -> Non
 def crear_cita(
     db: Session,
     *,
+    tenant_id: int,
     lead_id: int,
     inicio: datetime,
     ahora: datetime,
@@ -189,7 +204,7 @@ def crear_cita(
     notas: str | None = None,
 ) -> Cita:
     return _crear_cita(
-        db, lead_id=lead_id, inicio=inicio, ahora=ahora, generador=generador,
+        db, tenant_id=tenant_id, lead_id=lead_id, inicio=inicio, ahora=ahora, generador=generador,
         modalidad=modalidad, lugar=lugar, notas=notas, duracion_min=None, validar_horario=True,
     )
 
@@ -197,6 +212,7 @@ def crear_cita(
 def crear_cita_admin(
     db: Session,
     *,
+    tenant_id: int,
     lead_id: int,
     inicio: datetime,
     ahora: datetime,
@@ -208,13 +224,14 @@ def crear_cita_admin(
     forzar: bool = False,
 ) -> Cita:
     return _crear_cita(
-        db, lead_id=lead_id, inicio=inicio, ahora=ahora, generador=generador,
+        db, tenant_id=tenant_id, lead_id=lead_id, inicio=inicio, ahora=ahora, generador=generador,
         modalidad=modalidad, lugar=lugar, notas=notas, duracion_min=duracion_min, validar_horario=not forzar,
     )
 
 
 def actualizar_cita(
     db: Session,
+    tenant_id: int,
     cita_id: int,
     *,
     ahora: datetime,
@@ -226,13 +243,14 @@ def actualizar_cita(
     notas: str | None = None,
 ) -> Cita:
     return _actualizar_cita(
-        db, cita_id, ahora=ahora, generador=generador, inicio=inicio, estado=estado,
+        db, tenant_id, cita_id, ahora=ahora, generador=generador, inicio=inicio, estado=estado,
         modalidad=modalidad, lugar=lugar, notas=notas, validar_horario=True,
     )
 
 
 def actualizar_cita_admin(
     db: Session,
+    tenant_id: int,
     cita_id: int,
     *,
     ahora: datetime,
@@ -245,7 +263,7 @@ def actualizar_cita_admin(
     forzar: bool = False,
 ) -> Cita:
     return _actualizar_cita(
-        db, cita_id, ahora=ahora, generador=generador, inicio=inicio, estado=estado,
+        db, tenant_id, cita_id, ahora=ahora, generador=generador, inicio=inicio, estado=estado,
         modalidad=modalidad, lugar=lugar, notas=notas, validar_horario=not forzar,
     )
 
@@ -253,6 +271,7 @@ def actualizar_cita_admin(
 def _crear_cita(
     db: Session,
     *,
+    tenant_id: int,
     lead_id: int,
     inicio: datetime,
     ahora: datetime,
@@ -263,26 +282,27 @@ def _crear_cita(
     duracion_min: int | None,
     validar_horario: bool,
 ) -> Cita:
-    lead = db.get(Lead, lead_id)
+    lead = db.scalar(select(Lead).where(Lead.id == lead_id, Lead.tenant_id == tenant_id))
     if lead is None:
         raise NoEncontrado(f"No existe el lead {lead_id}")
 
     fin = inicio + _duracion(duracion_min)
-    _validar_sin_choque(db, inicio, fin)
+    _validar_sin_choque(db, tenant_id, inicio, fin)
     if validar_horario:
-        _validar_horario(db, inicio, fin, ahora)
+        _validar_horario(db, tenant_id, inicio, fin, ahora)
 
-    cita = Cita(lead=lead, inicio=inicio, fin=fin, modalidad=modalidad, lugar=lugar, notas=notas)
+    cita = Cita(tenant_id=tenant_id, lead=lead, inicio=inicio, fin=fin, modalidad=modalidad, lugar=lugar, notas=notas)
     _asignar_modalidad(cita, lead, generador)
     if lead.etapa in ("nuevo", "calificado"):
         lead.etapa = "cita_agendada"
     db.add(cita)
     _commit(db)
-    return obtener_cita(db, cita.id)
+    return obtener_cita(db, tenant_id, cita.id)
 
 
 def _actualizar_cita(
     db: Session,
+    tenant_id: int,
     cita_id: int,
     *,
     ahora: datetime,
@@ -295,7 +315,7 @@ def _actualizar_cita(
     validar_horario: bool,
 ) -> Cita:
     """Reprogramar (nuevo inicio, misma duración), cancelar o cambiar estado/modalidad/lugar/notas."""
-    cita = obtener_cita(db, cita_id)
+    cita = obtener_cita(db, tenant_id, cita_id)
     estado_anterior = cita.estado
     estado_final = estado or cita.estado
 
@@ -309,9 +329,9 @@ def _actualizar_cita(
         nuevo_inicio, nuevo_fin = cita.inicio, cita.fin
 
     if estado_final != "cancelada" and (reprograma or reactiva):
-        _validar_sin_choque(db, nuevo_inicio, nuevo_fin, excluir_id=cita.id)
+        _validar_sin_choque(db, tenant_id, nuevo_inicio, nuevo_fin, excluir_id=cita.id)
         if validar_horario:
-            _validar_horario(db, nuevo_inicio, nuevo_fin, ahora)
+            _validar_horario(db, tenant_id, nuevo_inicio, nuevo_fin, ahora)
 
     if reprograma:
         cita.inicio, cita.fin = nuevo_inicio, nuevo_fin
@@ -340,4 +360,4 @@ def _actualizar_cita(
         lead.etapa = "cita_agendada"
 
     _commit(db)
-    return obtener_cita(db, cita.id)
+    return obtener_cita(db, tenant_id, cita.id)

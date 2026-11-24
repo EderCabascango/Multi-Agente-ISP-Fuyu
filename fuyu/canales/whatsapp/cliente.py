@@ -3,13 +3,16 @@
 import logging
 import time
 import uuid
+from collections.abc import Callable
 from functools import lru_cache
 from typing import Protocol
 
 import httpx
 
-from fuyu.nucleo.config import get_settings
 from fuyu.canales.whatsapp.mensajes import Saliente
+from fuyu.nucleo.config import get_settings
+from fuyu.nucleo.modelos import Tenant
+from fuyu.nucleo.secretos import descifrar
 
 log = logging.getLogger(__name__)
 
@@ -99,10 +102,26 @@ class ClienteConsola(ClienteSimulado):
         return super().enviar(telefono, mensaje)
 
 
-@lru_cache
-def get_cliente() -> ClienteWhatsApp:
-    s = get_settings()
-    if s.whatsapp_configurado:
-        return ClienteMeta(s.whatsapp_token, s.whatsapp_phone_number_id, s.whatsapp_api_version)
-    log.warning("WhatsApp sin configurar: los mensajes salientes solo se escriben en el log")
-    return ClienteConsola()
+FabricaClientes = Callable[[Tenant], ClienteWhatsApp]
+
+
+@lru_cache(maxsize=256)
+def _cliente_meta(phone_number_id: str, token: str, version: str) -> ClienteMeta:
+    return ClienteMeta(token, phone_number_id, version)
+
+
+_consola = ClienteConsola()
+
+
+def cliente_de_tenant(tenant: Tenant) -> ClienteWhatsApp:
+    """Cliente con el número y el token del ISP. Sin credenciales, solo escribe en el log."""
+    if tenant.whatsapp_configurado:
+        token = descifrar(tenant.whatsapp_token_cifrado)
+        return _cliente_meta(tenant.whatsapp_phone_number_id, token, get_settings().whatsapp_api_version)
+    log.warning("Tenant %s sin WhatsApp configurado: los mensajes salientes solo se escriben en el log", tenant.slug)
+    return _consola
+
+
+def get_fabrica_clientes() -> FabricaClientes:
+    """Dependencia de FastAPI; los tests la reemplazan por un cliente simulado."""
+    return cliente_de_tenant

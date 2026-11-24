@@ -6,20 +6,20 @@ from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Tex
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from fuyu.nucleo.db import Base
+from fuyu.nucleo.db import Base, PorTenant
 
 
-class Mensaje(Base):
+class Mensaje(PorTenant, Base):
     """Historial de la conversación. wa_message_id único = deduplicación de los reenvíos de Meta."""
 
     __tablename__ = "mensajes"
     __table_args__ = (
         CheckConstraint("direccion IN ('entrante', 'saliente')", name="ck_mensajes_direccion"),
-        Index("ix_mensajes_lead_creado", "lead_id", "creado"),
+        Index("ix_mensajes_contacto_creado", "contacto_id", "creado"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    lead_id: Mapped[int] = mapped_column(ForeignKey("leads.id", ondelete="CASCADE"))
+    contacto_id: Mapped[int] = mapped_column(ForeignKey("contactos.id", ondelete="CASCADE"))
     direccion: Mapped[str] = mapped_column(String(10))
     wa_message_id: Mapped[str | None] = mapped_column(String(128), unique=True)
     tipo: Mapped[str] = mapped_column(String(20))

@@ -17,7 +17,7 @@ en el documento técnico [docs/Fuyu_Arquitectura_Agentes_IA_ERP_ISP.pdf](docs/Fu
 |---|---|---|
 | — | Calendario propio, webhook de WhatsApp y simulador | ✅ |
 | — | Reorganización como plataforma multiagente | ✅ |
-| P0 | Multi-tenant: `tenants`, `tenant_id` en todo, WhatsApp y API key por tenant, contacto genérico | ⏳ |
+| P0 | Multi-tenant: tenants, claves de API y WhatsApp por ISP, `tenant_id` en todo, contacto genérico | ✅ |
 | P1 | Contrato del ERP + ERP simulado (mock) | ⏳ |
 | P2 | Tool Gateway: herramientas con permisos por agente y auditoría | ⏳ |
 | P3 | Orquestador LangGraph, router de intención, traspaso a humano, Langfuse | ⏳ |
@@ -56,12 +56,45 @@ docs/                arquitectura y documento técnico
 docker compose up -d                       # Postgres en localhost:5433 (bases fuyu y fuyu_test)
 python -m venv .venv
 .\.venv\Scripts\pip install -e ".[dev]"
-copy .env.example .env                     # y completa ADMIN_API_KEY e ICS_TOKEN
+copy .env.example .env                     # y completa ADMIN_API_KEY y CLAVE_SECRETOS
 .\.venv\Scripts\alembic upgrade head
 .\.venv\Scripts\uvicorn fuyu.main:app --reload
 ```
 
-Documentación interactiva: http://127.0.0.1:8000/docs (botón **Authorize** → tu `ADMIN_API_KEY`).
+Documentación interactiva: http://127.0.0.1:8000/docs (botón **Authorize** con la clave que corresponda).
+
+## ISPs (tenants) y claves
+
+Hay dos niveles de acceso, ambos con el header `X-API-Key`:
+
+| Quién | Clave | Qué puede |
+|---|---|---|
+| Superadmin de la plataforma | `ADMIN_API_KEY` | Solo `/admin/*`: crear ISPs, módulos contratados, WhatsApp y claves |
+| Un ISP | Su clave de API (`fk_...`) | Solo los datos de su ISP, y solo los módulos que tiene contratados |
+
+Alta de un ISP (la clave se muestra una sola vez y en la base solo queda su hash):
+
+```powershell
+$h = @{ "X-API-Key" = "<ADMIN_API_KEY>" }
+$t = Invoke-RestMethod -Method Post http://127.0.0.1:8000/admin/tenants -Headers $h -ContentType application/json `
+     -Body '{"slug":"isp-andes","nombre":"ISP Andes","agentes":["ventas"]}'
+Invoke-RestMethod -Method Patch http://127.0.0.1:8000/admin/tenants/$($t.id) -Headers $h -ContentType application/json `
+     -Body '{"whatsapp_phone_number_id":"<id del número en Meta>","whatsapp_token":"<token>"}'
+Invoke-RestMethod -Method Post http://127.0.0.1:8000/admin/tenants/$($t.id)/claves -Headers $h -ContentType application/json `
+     -Body '{"nombre":"ERP producción"}'
+```
+
+| Método | Ruta | Qué hace |
+|---|---|---|
+| GET/POST | `/admin/tenants` | Listar y crear ISPs |
+| GET/PATCH | `/admin/tenants/{id}` | Ver; cambiar nombre, `activo`, `agentes`, número y token de WhatsApp (el token se guarda cifrado) |
+| POST | `/admin/tenants/{id}/rotar-ics` | Nuevo token del calendario iCal (invalida el anterior) |
+| GET/POST/DELETE | `/admin/tenants/{id}/claves` | Listar, crear y revocar claves de API |
+
+El webhook de WhatsApp es único: cada mensaje se atribuye al ISP dueño del número que lo recibió
+(`metadata.phone_number_id`). Un número sin ISP activo se ignora. El anti-solape de citas es por ISP.
+
+El tenant `fuyu` lo crea la migración 0003 con los datos que ya existían; créele una clave y su número desde `/admin`.
 
 ## Tests
 
@@ -85,7 +118,7 @@ miércoles 11 de noviembre de 2026, 08:00 hora de Ecuador.
 Las fechas se guardan en UTC y la API las devuelve en hora local (`America/Guayaquil`, `-05:00`).
 Una fecha sin zona que envíes (`2026-11-13T10:00:00`) se interpreta como hora local.
 
-Todos los endpoints, salvo `/health` y `/calendario.ics`, piden el header `X-API-Key`.
+Todos los endpoints, salvo `/health`, `/webhook` y `/calendario.ics`, piden el `X-API-Key` **del ISP** (que debe tener el módulo `ventas`).
 
 | Método | Ruta | Qué hace |
 |---|---|---|
@@ -127,7 +160,7 @@ sin datos del cliente. Para cambiar a Zoom o Daily basta con otra clase que impl
 |---|---|---|
 | GET | `/webhook` | Verificación de Meta (`hub.mode`, `hub.verify_token`, `hub.challenge`). |
 | POST | `/webhook` | Valida `X-Hub-Signature-256` con `WHATSAPP_APP_SECRET`, responde 200 y procesa en background. |
-| POST | `/simular` | Solo con `ENTORNO=dev`/`test` (pide `X-API-Key`). `{telefono, texto}` → lo que respondería el bot. |
+| POST | `/simular` | Solo con `ENTORNO=dev`/`test` (pide la clave de un ISP; opera en su tenant). `{telefono, texto}` → lo que respondería el bot. |
 
 Circuito de cada mensaje (`fuyu/canales/whatsapp/procesador.py`), igual para el webhook y para `/simular`:
 
@@ -139,7 +172,7 @@ Circuito de cada mensaje (`fuyu/canales/whatsapp/procesador.py`), igual para el 
 Los mensajes de un mismo número se procesan uno a la vez, en orden.
 
 El cliente (`fuyu/canales/whatsapp/cliente.py`) envía texto, botones (máx. 3), listas (máx. 10 filas) y plantillas,
-valida los límites de Meta antes de enviar y reintenta ante errores 429/5xx. Sin `WHATSAPP_TOKEN`, lo
+valida los límites de Meta antes de enviar y reintenta ante errores 429/5xx. Si el ISP no tiene token, lo
 que se enviaría se escribe en el log.
 
 Por ahora el agente es un eco (lo reemplaza el orquestador en P3). Para probar los mensajes interactivos escribe `botones` o `lista`.

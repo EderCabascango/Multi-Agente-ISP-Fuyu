@@ -1,7 +1,8 @@
 from sqlalchemy import select
 
-from fuyu.agentes.ventas.modelos import Lead
 from fuyu.canales.whatsapp.modelos import Mensaje
+from fuyu.nucleo.modelos import Contacto
+from tests.conftest import CLAVE_FUYU
 
 
 def test_simular_eco(client, db):
@@ -11,15 +12,15 @@ def test_simular_eco(client, db):
     assert datos["telefono"] == "593982892471"
     assert [x["legible"] for x in datos["respuestas"]] == ["Eco: Hola"]
     assert datos["respuestas"][0]["payload_meta"]["to"] == "593982892471"
-    # Usa el mismo circuito que el webhook: crea el lead y guarda el historial
-    assert db.scalar(select(Lead)).telefono == "593982892471"
+    # Usa el mismo circuito que el webhook: crea el contacto y guarda el historial
+    assert db.scalar(select(Contacto)).telefono == "593982892471"
     assert len(db.scalars(select(Mensaje)).all()) == 2
 
 
 def test_simular_mismo_cliente_en_distintos_formatos(client, db):
     client.post("/simular", json={"telefono": "0982892471", "texto": "Hola"})
     client.post("/simular", json={"telefono": "+593 98 289 2471", "texto": "Hola otra vez"})
-    assert len(db.scalars(select(Lead)).all()) == 1
+    assert len(db.scalars(select(Contacto)).all()) == 1
 
 
 def test_simular_botones_y_lista(client):
@@ -52,13 +53,12 @@ def test_simular_no_existe_en_prod(monkeypatch):
     from fuyu.main import create_app
 
     monkeypatch.setenv("ENTORNO", "prod")
-    monkeypatch.setenv("WHATSAPP_TOKEN", "x")
     get_settings.cache_clear()
     try:
         app_prod = create_app()
         with TestClient(app_prod) as c:
             r = c.post("/simular", json={"telefono": "0982892471", "texto": "Hola"},
-                       headers={"X-API-Key": "clave-admin-de-test"})
+                       headers={"X-API-Key": CLAVE_FUYU})
             assert r.status_code == 404
             assert c.get("/health").status_code == 200
     finally:
@@ -66,13 +66,13 @@ def test_simular_no_existe_en_prod(monkeypatch):
         get_settings.cache_clear()
 
 
-def test_prod_exige_credenciales_de_whatsapp(monkeypatch):
+def test_prod_exige_secretos_de_plataforma(monkeypatch):
     import pytest
     from pydantic import ValidationError
 
     from fuyu.nucleo.config import Settings
 
     monkeypatch.setenv("ENTORNO", "prod")
-    monkeypatch.setenv("WHATSAPP_TOKEN", "")
-    with pytest.raises(ValidationError, match="WHATSAPP_TOKEN"):
+    monkeypatch.setenv("CLAVE_SECRETOS", "")
+    with pytest.raises(ValidationError, match="CLAVE_SECRETOS"):
         Settings()

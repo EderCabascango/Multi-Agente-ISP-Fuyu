@@ -1,0 +1,68 @@
+"""Tablas de la plataforma: tenants (cada ISP), sus claves de API y sus contactos."""
+
+from datetime import datetime
+
+from sqlalchemy import ARRAY, Boolean, CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, func, text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from fuyu.nucleo.db import Base, PorTenant
+
+MODOS = ("bot", "humano")
+
+
+class Tenant(Base):
+    __tablename__ = "tenants"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(40), unique=True)
+    nombre: Mapped[str] = mapped_column(String(120))
+    activo: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    # Módulos de agentes que el ISP contrató (nombres de fuyu.agentes.IMPLEMENTADOS).
+    agentes: Mapped[list[str]] = mapped_column(ARRAY(String(30)), default=list, server_default=text("'{}'"))
+    ics_token: Mapped[str] = mapped_column(String(64), unique=True)
+    # Número de WhatsApp del ISP: identifica a qué tenant pertenece cada mensaje que llega al webhook.
+    whatsapp_phone_number_id: Mapped[str | None] = mapped_column(String(32), unique=True)
+    whatsapp_token_cifrado: Mapped[str | None] = mapped_column(Text)
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    actualizado: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    @property
+    def whatsapp_configurado(self) -> bool:
+        return bool(self.whatsapp_phone_number_id and self.whatsapp_token_cifrado)
+
+
+class ClaveApi(Base):
+    """Solo se guarda el hash SHA-256: la clave en claro se muestra una única vez al crearla."""
+
+    __tablename__ = "claves_api"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), index=True)
+    nombre: Mapped[str] = mapped_column(String(80))
+    prefijo: Mapped[str] = mapped_column(String(12))
+    hash: Mapped[str] = mapped_column(String(64), unique=True)
+    creada: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    revocada: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Contacto(PorTenant, Base):
+    """Una persona que escribe por WhatsApp a un ISP; los agentes cuelgan sus datos de ella."""
+
+    __tablename__ = "contactos"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "telefono", name="uq_contactos_tenant_telefono"),
+        CheckConstraint("modo IN ('bot', 'humano')", name="ck_contactos_modo"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    telefono: Mapped[str] = mapped_column(String(20))
+    nombre: Mapped[str | None] = mapped_column(String(120))
+    modo: Mapped[str] = mapped_column(String(10), default="bot", server_default="bot")
+    # Para la ventana de 24 h de WhatsApp.
+    ultimo_mensaje_entrante: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    actualizado: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )

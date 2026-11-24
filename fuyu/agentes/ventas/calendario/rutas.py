@@ -22,13 +22,19 @@ from fuyu.agentes.ventas.schemas import (
     HorarioBaseUpdate,
     Hueco,
 )
-from fuyu.nucleo.seguridad import requiere_admin, requiere_token_ics
+from fuyu.nucleo.modelos import Tenant
+from fuyu.nucleo.seguridad import requiere_agente, tenant_por_token_ics
 from fuyu.nucleo.tiempo import obtener_ahora, parsear_momento
 
 RANGO_MAX = timedelta(days=62)
 
-admin = APIRouter(dependencies=[Depends(requiere_admin)])
+admin = APIRouter(dependencies=[Depends(requiere_agente("ventas"))])
 publico = APIRouter()
+
+
+def _propio(db: Session, modelo, id_: int, tenant_id: int):
+    """Registro por id, solo si es del tenant (si es de otro, para este tenant no existe)."""
+    return db.scalar(select(modelo).where(modelo.id == id_, modelo.tenant_id == tenant_id))
 
 
 def _rango(desde: str | None, hasta: str | None, ahora: datetime, por_defecto: timedelta) -> tuple[datetime, datetime]:
@@ -53,9 +59,10 @@ def disponibilidad(
     duracion_min: int | None = Query(None, ge=5, le=480),
     db: Session = Depends(get_db),
     ahora: datetime = Depends(obtener_ahora),
+    tenant: Tenant = Depends(requiere_agente("ventas")),
 ):
     d, h = _rango(desde, hasta, ahora, timedelta(days=7))
-    return [Hueco(inicio=i, fin=f) for i, f in servicio.calcular_huecos(db, d, h, ahora, duracion_min)]
+    return [Hueco(inicio=i, fin=f) for i, f in servicio.calcular_huecos(db, tenant.id, d, h, ahora, duracion_min)]
 
 
 @admin.get("/citas", response_model=list[CitaOut], tags=["calendario"])
@@ -65,14 +72,15 @@ def listar_citas(
     estado: EstadoCita | None = None,
     db: Session = Depends(get_db),
     ahora: datetime = Depends(obtener_ahora),
+    tenant: Tenant = Depends(requiere_agente("ventas")),
 ):
     d, h = _rango(desde, hasta, ahora, timedelta(days=30))
-    return servicio.listar_citas(db, d, h, estado)
+    return servicio.listar_citas(db, tenant.id, d, h, estado)
 
 
 @admin.get("/citas/{cita_id}", response_model=CitaOut, tags=["calendario"])
-def ver_cita(cita_id: int, db: Session = Depends(get_db)):
-    return servicio.obtener_cita(db, cita_id)
+def ver_cita(cita_id: int, db: Session = Depends(get_db), tenant: Tenant = Depends(requiere_agente("ventas"))):
+    return servicio.obtener_cita(db, tenant.id, cita_id)
 
 
 @admin.post("/citas", response_model=CitaOut, status_code=status.HTTP_201_CREATED, tags=["calendario"])
@@ -81,9 +89,11 @@ def crear_cita(
     db: Session = Depends(get_db),
     ahora: datetime = Depends(obtener_ahora),
     generador: GeneradorLinks = Depends(get_generador),
+    tenant: Tenant = Depends(requiere_agente("ventas")),
 ):
     return servicio.crear_cita_admin(
         db,
+        tenant_id=tenant.id,
         lead_id=datos.lead_id,
         inicio=datos.inicio,
         ahora=ahora,
@@ -103,9 +113,11 @@ def actualizar_cita(
     db: Session = Depends(get_db),
     ahora: datetime = Depends(obtener_ahora),
     generador: GeneradorLinks = Depends(get_generador),
+    tenant: Tenant = Depends(requiere_agente("ventas")),
 ):
     return servicio.actualizar_cita_admin(
         db,
+        tenant.id,
         cita_id,
         ahora=ahora,
         generador=generador,
@@ -121,21 +133,28 @@ def actualizar_cita(
 # ---------- Horarios base ----------
 
 @admin.get("/horarios-base", response_model=list[HorarioBaseOut], tags=["horarios"])
-def listar_horarios(db: Session = Depends(get_db)):
-    return db.scalars(select(HorarioBase).order_by(HorarioBase.dia_semana, HorarioBase.hora_inicio)).all()
+def listar_horarios(db: Session = Depends(get_db), tenant: Tenant = Depends(requiere_agente("ventas"))):
+    return db.scalars(select(HorarioBase).where(HorarioBase.tenant_id == tenant.id).order_by(HorarioBase.dia_semana, HorarioBase.hora_inicio)).all()
 
 
 @admin.post("/horarios-base", response_model=HorarioBaseOut, status_code=201, tags=["horarios"])
-def crear_horario(datos: HorarioBaseIn, db: Session = Depends(get_db)):
-    h = HorarioBase(**datos.model_dump())
+def crear_horario(
+    datos: HorarioBaseIn, db: Session = Depends(get_db), tenant: Tenant = Depends(requiere_agente("ventas"))
+):
+    h = HorarioBase(tenant_id=tenant.id, **datos.model_dump())
     db.add(h)
     db.commit()
     return h
 
 
 @admin.patch("/horarios-base/{horario_id}", response_model=HorarioBaseOut, tags=["horarios"])
-def actualizar_horario(horario_id: int, datos: HorarioBaseUpdate, db: Session = Depends(get_db)):
-    h = db.get(HorarioBase, horario_id)
+def actualizar_horario(
+    horario_id: int,
+    datos: HorarioBaseUpdate,
+    db: Session = Depends(get_db),
+    tenant: Tenant = Depends(requiere_agente("ventas")),
+):
+    h = _propio(db, HorarioBase, horario_id, tenant.id)
     if h is None:
         raise HTTPException(404, "Horario no encontrado")
     for campo, valor in datos.model_dump(exclude_unset=True).items():
@@ -147,8 +166,10 @@ def actualizar_horario(horario_id: int, datos: HorarioBaseUpdate, db: Session = 
 
 
 @admin.delete("/horarios-base/{horario_id}", status_code=204, tags=["horarios"])
-def borrar_horario(horario_id: int, db: Session = Depends(get_db)):
-    h = db.get(HorarioBase, horario_id)
+def borrar_horario(
+    horario_id: int, db: Session = Depends(get_db), tenant: Tenant = Depends(requiere_agente("ventas"))
+):
+    h = _propio(db, HorarioBase, horario_id, tenant.id)
     if h is None:
         raise HTTPException(404, "Horario no encontrado")
     db.delete(h)
@@ -163,23 +184,31 @@ def listar_bloqueos(
     hasta: str | None = None,
     db: Session = Depends(get_db),
     ahora: datetime = Depends(obtener_ahora),
+    tenant: Tenant = Depends(requiere_agente("ventas")),
 ):
     d, h = _rango(desde, hasta, ahora, timedelta(days=60))
-    q = select(Bloqueo).where(Bloqueo.inicio < h, Bloqueo.fin > d).order_by(Bloqueo.inicio)
+    q = select(Bloqueo).where(Bloqueo.tenant_id == tenant.id, Bloqueo.inicio < h, Bloqueo.fin > d).order_by(Bloqueo.inicio)
     return db.scalars(q).all()
 
 
 @admin.post("/bloqueos", response_model=BloqueoOut, status_code=201, tags=["bloqueos"])
-def crear_bloqueo(datos: BloqueoIn, db: Session = Depends(get_db)):
-    b = Bloqueo(**datos.model_dump())
+def crear_bloqueo(
+    datos: BloqueoIn, db: Session = Depends(get_db), tenant: Tenant = Depends(requiere_agente("ventas"))
+):
+    b = Bloqueo(tenant_id=tenant.id, **datos.model_dump())
     db.add(b)
     db.commit()
     return b
 
 
 @admin.patch("/bloqueos/{bloqueo_id}", response_model=BloqueoOut, tags=["bloqueos"])
-def actualizar_bloqueo(bloqueo_id: int, datos: BloqueoUpdate, db: Session = Depends(get_db)):
-    b = db.get(Bloqueo, bloqueo_id)
+def actualizar_bloqueo(
+    bloqueo_id: int,
+    datos: BloqueoUpdate,
+    db: Session = Depends(get_db),
+    tenant: Tenant = Depends(requiere_agente("ventas")),
+):
+    b = _propio(db, Bloqueo, bloqueo_id, tenant.id)
     if b is None:
         raise HTTPException(404, "Bloqueo no encontrado")
     for campo, valor in datos.model_dump(exclude_unset=True).items():
@@ -191,8 +220,10 @@ def actualizar_bloqueo(bloqueo_id: int, datos: BloqueoUpdate, db: Session = Depe
 
 
 @admin.delete("/bloqueos/{bloqueo_id}", status_code=204, tags=["bloqueos"])
-def borrar_bloqueo(bloqueo_id: int, db: Session = Depends(get_db)):
-    b = db.get(Bloqueo, bloqueo_id)
+def borrar_bloqueo(
+    bloqueo_id: int, db: Session = Depends(get_db), tenant: Tenant = Depends(requiere_agente("ventas"))
+):
+    b = _propio(db, Bloqueo, bloqueo_id, tenant.id)
     if b is None:
         raise HTTPException(404, "Bloqueo no encontrado")
     db.delete(b)
@@ -201,11 +232,17 @@ def borrar_bloqueo(bloqueo_id: int, db: Session = Depends(get_db)):
 
 # ---------- Feed iCal ----------
 
-@publico.get("/calendario.ics", dependencies=[Depends(requiere_token_ics)], tags=["calendario"])
-def calendario_ics(db: Session = Depends(get_db), ahora: datetime = Depends(obtener_ahora)):
-    citas = [c for c in servicio.listar_citas(db, desde=ahora - timedelta(days=60)) if c.estado != "cancelada"]
+@publico.get("/calendario.ics", tags=["calendario"])
+def calendario_ics(
+    db: Session = Depends(get_db),
+    ahora: datetime = Depends(obtener_ahora),
+    tenant: Tenant = Depends(tenant_por_token_ics),
+):
+    citas = [
+        c for c in servicio.listar_citas(db, tenant.id, desde=ahora - timedelta(days=60)) if c.estado != "cancelada"
+    ]
     return Response(
-        generar_ics(citas, ahora),
+        generar_ics(citas, ahora, nombre_calendario=f"{tenant.nombre} · Citas"),
         media_type="text/calendar; charset=utf-8",
-        headers={"Content-Disposition": 'inline; filename="fuyu.ics"', "Cache-Control": "no-cache"},
+        headers={"Content-Disposition": 'inline; filename="citas.ics"', "Cache-Control": "no-cache"},
     )

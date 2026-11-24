@@ -40,7 +40,7 @@ def generar_ics(citas: Iterable[Cita], ahora: datetime, nombre_calendario: str =
     lineas = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
-        "PRODID:-//Fuyu//Agente de ventas//ES",
+        "PRODID:-//Fuyu//Agentes ERP//ES",
         "CALSCALE:GREGORIAN",
         "METHOD:PUBLISH",
         f"X-WR-CALNAME:{_escapar(nombre_calendario)}",
@@ -51,7 +51,7 @@ def generar_ics(citas: Iterable[Cita], ahora: datetime, nombre_calendario: str =
     for c in citas:
         lead = c.lead
         quien = lead.nombre or lead.telefono
-        titulo = f"Fuyu: {quien}" + (f" ({lead.ciudad})" if lead.ciudad else "")
+        titulo = quien + (f" ({lead.ciudad})" if lead.ciudad else "")
         if c.modalidad == "presencial":
             titulo += " · presencial"
         detalle = [

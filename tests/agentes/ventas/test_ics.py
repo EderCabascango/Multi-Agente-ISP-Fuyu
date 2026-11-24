@@ -21,7 +21,7 @@ def test_feed_ics(client, horario_semanal, lead):
     assert "DTSTART:20261113T150000Z" in cuerpo  # 10:00 Ecuador = 15:00 UTC
     assert "DTEND:20261113T153000Z" in cuerpo
     assert f"UID:cita-{a['id']}@fuyu" in cuerpo
-    assert "SUMMARY:Fuyu: María José (Latacunga)" in cuerpo
+    assert "SUMMARY:María José (Latacunga)" in cuerpo
     desplegado = cuerpo.replace("\r\n ", "")
     assert a["link_reunion"] in desplegado
 

@@ -1,4 +1,4 @@
-"""Circuito de un mensaje entrante: dedupe → lead → agente → envío → historial.
+"""Circuito de un mensaje entrante: tenant → dedupe → contacto → agente → envío → historial.
 
 Lo usan el webhook (en background) y /simular (en línea), así ambos se comportan igual.
 """
@@ -7,64 +7,66 @@ import logging
 import threading
 from collections import defaultdict
 
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from fuyu.nucleo.config import get_settings
-from fuyu.nucleo.db import get_sessionmaker
-from fuyu.agentes.ventas.leads import obtener_o_crear_lead
-from fuyu.agentes.ventas.modelos import Lead
-from fuyu.canales.whatsapp.modelos import Mensaje
-from fuyu.nucleo.telefonos import TelefonoInvalido
 from fuyu.agentes.base import Agente
-from fuyu.canales.whatsapp.cliente import ClienteWhatsApp, ErrorWhatsApp
+from fuyu.canales.whatsapp.cliente import ClienteWhatsApp, ErrorWhatsApp, FabricaClientes
 from fuyu.canales.whatsapp.mensajes import MensajeEntrante, Saliente, extraer_mensajes
+from fuyu.canales.whatsapp.modelos import Mensaje
+from fuyu.nucleo.contactos import obtener_o_crear_contacto
+from fuyu.nucleo.db import get_sessionmaker
+from fuyu.nucleo.modelos import Contacto, Tenant
+from fuyu.nucleo.telefonos import TelefonoInvalido
 
 log = logging.getLogger(__name__)
 
-# Un candado por teléfono: si el cliente manda 3 mensajes seguidos, se procesan en orden
-# y no en paralelo (importante para el estado de la conversación en la Fase 3).
-_candados: dict[str, threading.Lock] = defaultdict(threading.Lock)
+# Un candado por (tenant, teléfono): si el cliente manda 3 mensajes seguidos, se procesan en orden
+# y no en paralelo (importante para el estado de la conversación).
+_candados: dict[tuple[int, str], threading.Lock] = defaultdict(threading.Lock)
 _candado_global = threading.Lock()
 
 
-def _candado(telefono: str) -> threading.Lock:
+def _candado(tenant_id: int, telefono: str) -> threading.Lock:
     with _candado_global:
-        return _candados[telefono]
+        return _candados[(tenant_id, telefono)]
 
 
-def _registrar_entrante(db: Session, lead: Lead, m: MensajeEntrante) -> bool:
+def _registrar_entrante(db: Session, tenant: Tenant, contacto: Contacto, m: MensajeEntrante) -> bool:
     """Guarda el mensaje. Devuelve False si ese message_id ya se había recibido (reenvío de Meta)."""
     res = db.execute(
         insert(Mensaje)
-        .values(lead_id=lead.id, direccion="entrante", wa_message_id=m.message_id, tipo=m.tipo,
-                texto=m.texto, datos=m.crudo or None)
+        .values(tenant_id=tenant.id, contacto_id=contacto.id, direccion="entrante", wa_message_id=m.message_id,
+                tipo=m.tipo, texto=m.texto, datos=m.crudo or None)
         .on_conflict_do_nothing(index_elements=["wa_message_id"])
         .returning(Mensaje.id)
     )
     return res.scalar() is not None
 
 
-def _registrar_saliente(db: Session, lead: Lead, s: Saliente, wa_message_id: str | None, error: str | None) -> None:
+def _registrar_saliente(
+    db: Session, tenant: Tenant, contacto: Contacto, s: Saliente, wa_message_id: str | None, error: str | None
+) -> None:
     datos = s.model_dump()
     if error:
         datos["error"] = error
-    db.add(Mensaje(lead_id=lead.id, direccion="saliente", wa_message_id=wa_message_id, tipo=s.tipo,
-                   texto=s.legible(), datos=datos))
+    db.add(Mensaje(tenant_id=tenant.id, contacto_id=contacto.id, direccion="saliente", wa_message_id=wa_message_id,
+                   tipo=s.tipo, texto=s.legible(), datos=datos))
 
 
 def procesar_mensaje(
-    db: Session, entrante: MensajeEntrante, agente: Agente, cliente: ClienteWhatsApp
+    db: Session, tenant: Tenant, entrante: MensajeEntrante, agente: Agente, cliente: ClienteWhatsApp
 ) -> list[Saliente] | None:
     """Devuelve lo que respondió el agente, o None si el mensaje era un duplicado."""
-    with _candado(entrante.telefono):
-        lead = obtener_o_crear_lead(db, entrante.telefono)
-        if not _registrar_entrante(db, lead, entrante):
+    with _candado(tenant.id, entrante.telefono):
+        contacto = obtener_o_crear_contacto(db, tenant.id, entrante.telefono)
+        if not _registrar_entrante(db, tenant, contacto, entrante):
             db.rollback()
             log.info("Mensaje duplicado ignorado: %s", entrante.message_id)
             return None
-        if lead.ultimo_mensaje_entrante is None or entrante.recibido > lead.ultimo_mensaje_entrante:
-            lead.ultimo_mensaje_entrante = entrante.recibido
+        if contacto.ultimo_mensaje_entrante is None or entrante.recibido > contacto.ultimo_mensaje_entrante:
+            contacto.ultimo_mensaje_entrante = entrante.recibido
         db.commit()
 
         try:
@@ -72,27 +74,39 @@ def procesar_mensaje(
         except ErrorWhatsApp as e:
             log.warning("No se pudo marcar como leído: %s", e)
 
-        respuestas = agente.responder(db, lead, entrante)
+        respuestas = agente.responder(db, tenant, contacto, entrante)
         for r in respuestas:
             wamid, error = None, None
             try:
-                wamid = cliente.enviar(lead.telefono, r)
+                wamid = cliente.enviar(contacto.telefono, r)
             except ErrorWhatsApp as e:
                 error = str(e)
-                log.error("Fallo al enviar a %s: %s", lead.telefono, e)
-            _registrar_saliente(db, lead, r, wamid, error)
+                log.error("Fallo al enviar a %s: %s", contacto.telefono, e)
+            _registrar_saliente(db, tenant, contacto, r, wamid, error)
         db.commit()
         return respuestas
 
 
-def procesar_payload(payload: dict, agente: Agente, cliente: ClienteWhatsApp) -> None:
-    """Tarea en background del webhook. Nunca lanza: un error en un mensaje no frena los demás."""
-    s = get_settings()
+def tenant_de_numero(db: Session, phone_number_id: str | None) -> Tenant | None:
+    if not phone_number_id:
+        return None
+    return db.scalar(select(Tenant).where(Tenant.whatsapp_phone_number_id == phone_number_id, Tenant.activo.is_(True)))
+
+
+def procesar_payload(payload: dict, agente: Agente, fabrica: FabricaClientes) -> None:
+    """Tarea en background del webhook. Nunca lanza: un error en un mensaje no frena los demás.
+
+    Cada mensaje se atribuye al ISP dueño del número de WhatsApp que lo recibió.
+    """
     db = get_sessionmaker()()
     try:
-        for m in extraer_mensajes(payload, s.whatsapp_phone_number_id or None):
+        for m in extraer_mensajes(payload):
             try:
-                procesar_mensaje(db, m, agente, cliente)
+                tenant = tenant_de_numero(db, m.phone_number_id)
+                if tenant is None:
+                    log.warning("Mensaje %s para un número sin tenant activo: %r", m.message_id, m.phone_number_id)
+                    continue
+                procesar_mensaje(db, tenant, m, agente, fabrica(tenant))
             except TelefonoInvalido:
                 log.warning("Teléfono inválido en el webhook: %r", m.telefono)
             except Exception:
