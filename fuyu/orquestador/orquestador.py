@@ -1,5 +1,6 @@
 """El Agente que usa el canal: coordina memoria, grafo, traspaso a humano y trazas."""
 
+import copy
 import logging
 
 from sqlalchemy import update
@@ -13,7 +14,8 @@ from fuyu.canales.whatsapp.modelos import Mensaje
 from fuyu.erp.cliente import FabricaErp, erp_de_tenant
 from fuyu.nucleo.config import Settings, get_settings
 from fuyu.nucleo.modelos import Contacto, Tenant
-from fuyu.orquestador import traspaso, trazas
+from fuyu.orquestador import avisos, traspaso, trazas, uso
+from fuyu.orquestador.limites import AVISAR, IGNORAR, Limitador
 from fuyu.orquestador.grafo import Dependencias, construir_grafo
 from fuyu.orquestador.historial import historial
 from fuyu.orquestador.llm import ModeloLLM
@@ -23,6 +25,11 @@ log = logging.getLogger(__name__)
 AUDIO_NO_DESCARGADO = "No pude abrir su nota de voz, mi estimado/a. ¿Podría enviarla de nuevo o escribirme su consulta? 🙏"
 AUDIO_LARGO = "Su nota de voz es muy larga para mí, mi estimado/a. ¿Me resume su consulta por escrito o en un audio más corto? 🙏"
 AUDIO_NO_ENTENDIDO = "No logré entender su audio, mi estimado/a. ¿Me lo podría escribir, por favor? 🙏"
+LIMITE_RAPIDO = "Está enviando muchos mensajes seguidos, mi estimado/a. Démonos un momento y le sigo atendiendo. 🙏"
+LIMITE_DE_USO = "En este momento no puedo atenderle de forma automática. Una persona de nuestro equipo le escribirá por este chat. 🙏"
+AVISO_PRIVACIDAD = ("Hola 👋 Soy el asistente virtual de {isp}. Para atenderle guardamos esta conversación y los comprobantes que "
+                    "envíe, solo para gestionar su servicio, y los borramos pasado un tiempo. Al continuar nos autoriza a tratar "
+                    "sus datos con esa finalidad{politica}. Puede pedirnos que los borremos cuando quiera.")
 ERROR_TECNICO = ("Disculpe, mi estimado/a, tengo un inconveniente técnico en este momento. Una persona de nuestro "
                  "equipo le atenderá por este chat. 🙏")
 
@@ -30,16 +37,45 @@ ERROR_TECNICO = ("Disculpe, mi estimado/a, tengo un inconveniente técnico en es
 class Orquestador:
     def __init__(
         self, llm: ModeloLLM, fabrica_erp: FabricaErp = erp_de_tenant, settings: Settings | None = None,
-        fabrica_whatsapp: FabricaClientes = cliente_de_tenant,
+        fabrica_whatsapp: FabricaClientes = cliente_de_tenant, limitador: Limitador | None = None,
     ):
         self._llm = llm
         self._fabrica_erp = fabrica_erp
         self._fabrica_whatsapp = fabrica_whatsapp
         self._settings = settings or get_settings()
+        self._limitador = limitador or Limitador(self._settings.limite_mensajes_por_minuto,
+                                                 self._settings.limite_mensajes_por_dia)
 
     def responder(self, db: Session, tenant: Tenant, contacto: Contacto, mensaje: MensajeEntrante) -> list[Saliente]:
+        """Punto de entrada del canal: límites, medición del consumo y aviso de privacidad alrededor de la atención."""
         if contacto.modo == "humano":
             return []  # una persona atiende este chat: el bot calla hasta que lo liberen
+        veredicto = self._limitador.revisar(tenant.id, contacto.telefono)
+        if veredicto == IGNORAR:
+            return []
+        if veredicto == AVISAR:
+            return [Texto(texto=LIMITE_RAPIDO)]
+        medidor = uso.MedidorLLM(self._llm)
+        yo = copy.copy(self)  # una copia por mensaje, para medir su consumo sin mezclarlo con el de otros hilos
+        yo._llm = medidor
+        if uso.excede_limite(db, tenant, mensaje.recibido):
+            textos = yo._pasar_a_humano(db, tenant, contacto, "Límite mensual de uso del asistente alcanzado", mensaje, LIMITE_DE_USO)
+        else:
+            textos = yo._atencion(db, tenant, contacto, mensaje)
+        uso.registrar(db, tenant.id, mensaje.recibido, medidor, mensajes=1 if medidor.llamadas else 0)
+        if textos and self._settings.aviso_privacidad_activo and contacto.aviso_privacidad_en is None:
+            politica = f" ({tenant.politica_privacidad_url})" if tenant.politica_privacidad_url else ""
+            textos.insert(0, Texto(texto=AVISO_PRIVACIDAD.format(isp=tenant.nombre, politica=politica)))
+            contacto.aviso_privacidad_en = mensaje.recibido
+            db.commit()
+        return textos
+
+    def _pasar_a_humano(self, db, tenant, contacto, motivo: str, mensaje, *textos: str) -> list[Saliente]:
+        traspaso.pasar_a_humano(db, contacto, motivo, mensaje.recibido)
+        avisos.notificar_traspaso(tenant, contacto, motivo)
+        return [Texto(texto=t) for t in textos]
+
+    def _atencion(self, db: Session, tenant: Tenant, contacto: Contacto, mensaje: MensajeEntrante) -> list[Saliente]:
         es_comprobante = mensaje.tipo == "image" and "pagos" in tenant.agentes
         es_voz = mensaje.tipo == "audio" and mensaje.media_id is not None
         if mensaje.texto is None and not (es_comprobante or es_voz):
@@ -58,14 +94,15 @@ class Orquestador:
             motivo = final.get("traspaso")
             textos = [final["respuesta"]] if final.get("respuesta") else []
             if motivo:
-                traspaso.pasar_a_humano(db, contacto, motivo, mensaje.recibido)
-                textos.append(ERROR_TECNICO if final.get("tecnico") else
-                              traspaso.AVISO_MOLESTO if final.get("enojo") else traspaso.AVISO)
+                aviso = (ERROR_TECNICO if final.get("tecnico") else
+                         traspaso.AVISO_MOLESTO if final.get("enojo") else traspaso.AVISO)
+                salida = self._pasar_a_humano(db, tenant, contacto, motivo, mensaje, *textos, aviso)
             else:
                 db.commit()  # agente_activo
-            registrar({"respuestas": textos, "traspaso": motivo, "agente": final.get("agente"),
+                salida = [Texto(texto=t) for t in textos]
+            registrar({"respuestas": [t.texto for t in salida], "traspaso": motivo, "agente": final.get("agente"),
                        "intencion": final["clasificacion"].intencion if final.get("clasificacion") else None})
-            return [Texto(texto=t) for t in textos]
+            return salida
 
     def _atender(self, db, tenant, contacto, mensaje, conversacion, es_comprobante: bool) -> dict:
         if mensaje.tipo == "audio":

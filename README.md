@@ -9,7 +9,7 @@ en el documento técnico [docs/Fuyu_Arquitectura_Agentes_IA_ERP_ISP.pdf](docs/Fu
 | `agentes/asistente` | A1 · Asistente interno (RAG + datos del ERP) | Chat en el ERP | ✅ P8 |
 | `agentes/pagos` | A2 · Validación de pagos | WhatsApp | ✅ P4 |
 | `agentes/soporte` | A2 · Soporte técnico N1 | WhatsApp | ✅ P7 |
-| `agentes/ventas` | A3 · Ventas (hoy: agenda comercial del tenant Fuyu) | WhatsApp | 🚧 base lista |
+| `agentes/ventas` | A3 · Ventas de ISP (y agenda comercial del tenant Fuyu) | WhatsApp | ✅ P9 |
 
 ## Hoja de ruta
 
@@ -26,8 +26,8 @@ en el documento técnico [docs/Fuyu_Arquitectura_Agentes_IA_ERP_ISP.pdf](docs/Fu
 | P6 | Base de conocimiento (pgvector) | ✅ |
 | P7 | A2 · Soporte N1 y tickets | ✅ |
 | P8 | A1 · Asistente interno | ✅ |
-| P9 | A3 · Ventas de ISP (cobertura, órdenes de instalación) | ⏳ |
-| P10 | Panel web, límites de costo, cumplimiento de datos, despliegue | ⏳ |
+| P9 | A3 · Ventas de ISP (cobertura, órdenes de instalación) | ✅ |
+| P10 | Panel web, límites de costo, cumplimiento de datos, despliegue | ✅ |
 
 ## Estructura
 
@@ -42,6 +42,9 @@ fuyu/
     ventas/ pagos/ soporte/ asistente/
   orquestador/       router de intención, grafo LangGraph, traspaso a humano, trazas Langfuse
   cola/              cola Redis con particiones y worker (python -m fuyu.cola.worker)
+  conocimiento/      documentos, embeddings y búsqueda (pgvector)
+  panel.py           panel web del ISP (estático, en fuyu/panel_web)
+  tareas.py          retención de datos y seguimientos (python -m fuyu.tareas)
   gateway/           Tool Gateway: herramientas con permisos por agente y auditoría
   erp/               contrato (modelos), cliente HTTP y ERP simulado (mock/)
   admin/             operación de la plataforma (superadmin)

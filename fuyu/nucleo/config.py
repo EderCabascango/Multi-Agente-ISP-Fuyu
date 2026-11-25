@@ -58,6 +58,15 @@ class Settings(BaseSettings):
     cola_particiones: int = Field(default=4, ge=1, le=64)  # un cliente siempre cae en la misma: sus mensajes van en orden
     cola_max_intentos: int = Field(default=3, ge=1, le=10)
 
+    # Cumplimiento de la Ley de Protección de Datos: aviso y consentimiento en el primer mensaje. Solo se apaga en tests.
+    aviso_privacidad_activo: bool = True
+
+    # Límites y retención
+    limite_mensajes_por_minuto: int = Field(default=15, ge=1)  # por número de cliente: frena el spam y el gasto
+    limite_mensajes_por_dia: int = Field(default=300, ge=1)
+    retencion_mensajes_dias: int = Field(default=365, ge=30)  # se borran los mensajes más viejos
+    retencion_argumentos_dias: int = Field(default=90, ge=7)  # se vacían los argumentos de la auditoría de herramientas
+
     # Comprobantes de pago
     comprobante_antiguedad_max_dias: int = Field(default=30, ge=1)  # una fecha más vieja suma riesgo
     comprobante_retencion_dias: int = Field(default=30, ge=1)  # luego se borra la imagen (se conserva hash y datos)

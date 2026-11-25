@@ -31,6 +31,9 @@ dev = [
     "fakeredis>=2.20",
 ]
 
+[tool.setuptools.package-data]
+fuyu = ["panel_web/*"]
+
 [tool.setuptools.packages.find]
 include = ["fuyu*"]
 

@@ -36,7 +36,8 @@ def embedding_falso(texto: str, dim: int = 1536) -> list[float]:
 
 class ModeloFalso:
     def __init__(self, pequeno: list[RespuestaLLM] | None = None, grande: list[RespuestaLLM] | None = None,
-                 transcripciones: list[str | Exception] | None = None):
+                 transcripciones: list[str | Exception] | None = None, tokens: tuple[int, int] = (0, 0)):
+        self.tokens = tokens  # (entrada, salida) que "gasta" cada llamada a completar
         self.guion = {"pequeno": list(pequeno or []), "grande": list(grande or [])}
         self.transcripciones = list(transcripciones or [])
         self.audios: list[tuple[int, str]] = []  # lo que se pidió transcribir: (bytes, mime)
@@ -56,7 +57,10 @@ class ModeloFalso:
         self.llamadas.append({"tamano": tamano, "mensajes": [dict(m) for m in mensajes], "herramientas": herramientas})
         if not self.guion[tamano]:
             raise AssertionError(f"El test no previó una llamada al modelo {tamano}")
-        return self.guion[tamano].pop(0)
+        r = self.guion[tamano].pop(0)
+        if self.tokens != (0, 0) and not r.tokens_entrada:
+            r = RespuestaLLM(texto=r.texto, herramientas=r.herramientas, tokens_entrada=self.tokens[0], tokens_salida=self.tokens[1])
+        return r
 
     def de(self, tamano: str) -> list[dict[str, Any]]:
         return [c for c in self.llamadas if c["tamano"] == tamano]

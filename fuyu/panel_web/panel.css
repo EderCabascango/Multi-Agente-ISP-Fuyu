@@ -1,0 +1,21 @@
+:root { --fondo:#f6f7f9; --papel:#fff; --texto:#1b2430; --suave:#5b6675; --linea:#dfe3e8; --acento:#0b6bcb; --error:#b3261e; }
+@media (prefers-color-scheme: dark) { :root { --fondo:#12161c; --papel:#1a2029; --texto:#e8ecf1; --suave:#9aa5b4; --linea:#2c3542; --acento:#5aa2f0; --error:#f2897f; } }
+* { box-sizing: border-box; }
+body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--fondo); color:var(--texto); }
+header { display:flex; flex-wrap:wrap; gap:12px 24px; align-items:center; padding:12px 16px; background:var(--papel); border-bottom:1px solid var(--linea); }
+h1 { font-size:18px; margin:0; } h2 { font-size:17px; margin:0 0 12px; } h3 { font-size:15px; margin:24px 0 8px; }
+nav { display:flex; flex-wrap:wrap; gap:6px; }
+main { max-width:1000px; margin:0 auto; padding:16px; }
+button { font:inherit; padding:6px 12px; border:1px solid var(--acento); background:var(--acento); color:#fff; border-radius:6px; cursor:pointer; }
+button.secundario, nav button:not(.activa) { background:transparent; color:var(--acento); }
+input, select { font:inherit; padding:6px 8px; border:1px solid var(--linea); border-radius:6px; background:var(--papel); color:var(--texto); max-width:100%; }
+label { display:block; margin:8px 0 4px; color:var(--suave); }
+form { margin-bottom:16px; }
+.barra { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
+.tarjetas { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:12px; }
+.tarjeta { background:var(--papel); border:1px solid var(--linea); border-radius:8px; padding:12px; }
+.tarjeta b { display:block; font-size:24px; } .tarjeta span { color:var(--suave); font-size:13px; }
+table { width:100%; border-collapse:collapse; background:var(--papel); border:1px solid var(--linea); border-radius:8px; display:block; overflow-x:auto; }
+th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--linea); white-space:nowrap; } td.motivo { white-space:normal; min-width:200px; }
+#aviso { padding:8px 12px; border-radius:6px; background:var(--papel); border:1px solid var(--linea); } #aviso.error { color:var(--error); border-color:var(--error); }
+#resultados li { margin-bottom:10px; } #resultados small { color:var(--suave); display:block; }

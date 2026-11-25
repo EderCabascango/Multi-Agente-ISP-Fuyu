@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panel · Agentes de IA</title>
+  <link rel="stylesheet" href="/panel/panel.css">
+</head>
+<body>
+  <header>
+    <h1>Agentes de IA</h1>
+    <nav id="nav" hidden>
+      <button data-vista="resumen" class="activa">Resumen</button>
+      <button data-vista="conversaciones">Conversaciones</button>
+      <button data-vista="conocimiento">Conocimiento</button>
+      <button id="salir" class="secundario">Salir</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="acceso">
+      <h2>Ingresar</h2>
+      <p>Escriba la clave de API de su ISP. Solo se guarda en esta pestaña.</p>
+      <form id="form-acceso">
+        <label for="clave">Clave de API</label>
+        <input id="clave" type="password" autocomplete="off" required>
+        <button type="submit">Entrar</button>
+      </form>
+    </section>
+
+    <p id="aviso" role="status" hidden></p>
+
+    <section id="resumen" class="vista" hidden>
+      <div class="barra">
+        <h2>Resumen</h2>
+        <label>Últimos <select id="dias"><option value="7">7 días</option><option value="30" selected>30 días</option><option value="90">90 días</option></select></label>
+      </div>
+      <div id="tarjetas" class="tarjetas"></div>
+      <h3>Herramientas del ERP</h3>
+      <table id="tabla-herramientas"><thead><tr><th>Herramienta</th><th>Correctas</th><th>Con error</th><th>Denegadas</th></tr></thead><tbody></tbody></table>
+    </section>
+
+    <section id="conversaciones" class="vista" hidden>
+      <div class="barra"><h2>Esperando a una persona</h2><button id="recargar-conv" class="secundario">Actualizar</button></div>
+      <table id="tabla-conv"><thead><tr><th>Teléfono</th><th>Nombre</th><th>Motivo</th><th>Desde</th><th></th></tr></thead><tbody></tbody></table>
+      <p id="vacio-conv" hidden>No hay conversaciones esperando.</p>
+    </section>
+
+    <section id="conocimiento" class="vista" hidden>
+      <h2>Documentos</h2>
+      <form id="form-doc">
+        <label for="archivo">Subir PDF, MD o TXT (el mismo nombre crea una versión nueva)</label>
+        <input id="archivo" type="file" accept=".pdf,.md,.txt" required>
+        <button type="submit">Subir</button>
+      </form>
+      <table id="tabla-docs"><thead><tr><th>Documento</th><th>Versión</th><th>Tipo</th><th>Fragmentos</th><th>Subido</th><th></th></tr></thead><tbody></tbody></table>
+      <h3>Probar una pregunta</h3>
+      <form id="form-buscar"><input id="pregunta" placeholder="¿Cuándo cortan por mora?" minlength="3" required><button type="submit">Buscar</button></form>
+      <ul id="resultados"></ul>
+    </section>
+  </main>
+  <script src="/panel/panel.js"></script>
+</body>
+</html>

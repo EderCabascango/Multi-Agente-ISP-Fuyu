@@ -14,6 +14,7 @@ TOKEN_ICS_FUYU = "token-ics-de-test"
 
 os.environ.update(
     ENTORNO="test",
+    AVISO_PRIVACIDAD_ACTIVO="false",  # los tests de privacidad lo activan; el resto verifica el contenido de las respuestas
     DATABASE_URL=TEST_DB,
     ADMIN_API_KEY="clave-superadmin-de-test",
     AGENTES_HABILITADOS="ventas,asistente",
@@ -41,6 +42,7 @@ from fuyu.agentes.asistente import modelos as _modelos_asistente  # noqa: E402,F
 from fuyu.agentes.pagos import modelos as _modelos_pagos  # noqa: E402,F401
 from fuyu.conocimiento import modelos as _modelos_conocimiento  # noqa: E402,F401
 from fuyu.erp import modelos as _modelos_erp  # noqa: E402,F401
+from fuyu.orquestador import modelos as _modelos_orquestador  # noqa: E402,F401
 from fuyu.gateway import modelos as _modelos_gateway  # noqa: E402,F401
 from fuyu.main import app  # noqa: E402
 from fuyu.nucleo.db import get_engine, get_sessionmaker  # noqa: E402
@@ -96,7 +98,7 @@ def limpiar():
     yield
     with get_engine().begin() as conn:
         # DELETE en vez de TRUNCATE: con tablas pequeñas es mucho más rápido (sobre todo en Docker/Windows).
-        for tabla in ("asistente_turnos", "fragmentos", "documentos", "eventos_erp", "comprobantes", "llamadas_herramienta", "mensajes", "citas", "bloqueos", "leads", "contactos", "horarios_base"):
+        for tabla in ("uso_llm", "asistente_turnos", "fragmentos", "documentos", "eventos_erp", "comprobantes", "llamadas_herramienta", "mensajes", "citas", "bloqueos", "leads", "contactos", "horarios_base"):
             conn.execute(text(f"DELETE FROM {tabla}"))
         # Los tenants que crean los tests desaparecen (en cascada); 'fuyu' vuelve a su estado base.
         conn.execute(text("DELETE FROM tenants WHERE slug <> 'fuyu'"))
@@ -104,7 +106,7 @@ def limpiar():
         conn.execute(text("UPDATE claves_api SET revocada = NULL"))
         conn.execute(
             text("UPDATE tenants SET activo = true, agentes = '{ventas}', nombre = 'Fuyu', ics_token = :ics, "
-                 "whatsapp_phone_number_id = :wa, whatsapp_token_cifrado = NULL, cuentas_pago = '[]'::jsonb, erp_webhook_secreto_cifrado = NULL WHERE slug = 'fuyu'"),
+                 "whatsapp_phone_number_id = :wa, whatsapp_token_cifrado = NULL, cuentas_pago = '[]'::jsonb, erp_webhook_secreto_cifrado = NULL, limite_tokens_mes = NULL, politica_privacidad_url = NULL, traspaso_webhook_url = NULL WHERE slug = 'fuyu'"),
             {"ics": TOKEN_ICS_FUYU, "wa": WHATSAPP_NUMERO_FUYU},
         )
 

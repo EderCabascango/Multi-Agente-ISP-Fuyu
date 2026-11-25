@@ -7,6 +7,7 @@ from fuyu.agentes.asistente import modelos as _modelos_asistente  # noqa: F401
 from fuyu.agentes.pagos import modelos as _modelos_pagos  # noqa: F401
 from fuyu.conocimiento import modelos as _modelos_conocimiento  # noqa: F401
 from fuyu.erp import modelos as _modelos_erp  # noqa: F401
+from fuyu.orquestador import modelos as _modelos_orquestador  # noqa: F401
 from fuyu.agentes.ventas import modelos as _modelos_ventas  # noqa: F401
 from fuyu.gateway import modelos as _modelos_gateway  # noqa: F401
 from fuyu.nucleo import modelos as _modelos_nucleo  # noqa: F401

@@ -199,6 +199,22 @@ prospecto → `crear_prospecto` → horarios (`consultar_horarios_instalacion`, 
   orden, que escribió hace entre 2 y 23 h, se le escribe **una sola vez** y solo entre 08:00 y 20:00 hora local (dentro de la ventana de 24 h).
 - La foto de la planilla de servicios todavía no se lee: el agente avisa que la revisará el técnico.
 
+## Operación, costos y cumplimiento (P10, hecho)
+
+- **Costos:** cada mensaje se mide (`MedidorLLM`) y se acumula por ISP y mes (`uso_llm`). Con `tenants.limite_tokens_mes`, al
+  alcanzarlo las conversaciones pasan a una persona sin llamar más al modelo. Límite por número de cliente (`LIMITE_MENSAJES_POR_MINUTO`/`_DIA`,
+  compartido entre workers con Redis): se avisa una vez y se ignora el resto de esa ventana.
+- **Privacidad:** el primer mensaje de cada contacto lleva el aviso (finalidad, retención, derecho a borrar y la política del ISP si
+  la publicó). Acceso (`GET /contactos/{id}/datos`) y supresión (`DELETE /contactos/{id}`: mensajes, comprobantes con su imagen, datos
+  comerciales; de la auditoría se vacían los argumentos). Los datos del cliente en el ERP son del ISP y no se tocan.
+- **Retención** (`python -m fuyu.tareas`): imágenes de comprobantes a los 30 días, mensajes a los 365 y argumentos de auditoría a los 90.
+  Los audios nunca se guardan.
+- **Métricas:** `GET /metricas?dias=N`: escalamiento, mensajes, errores de herramientas, pagos por riesgo, conversión de ventas,
+  uso del asistente por rol y valoración, tokens del mes. **Panel** `/panel`: resumen, bandeja de conversaciones que esperan a una
+  persona (devolver al bot) y documentos.
+- **Traspasos:** además de la bandeja, `traspaso_webhook_url` recibe un POST firmado (HMAC con el secreto del ISP) cuando entra uno.
+- **Despliegue:** `Dockerfile`, `docker-compose.prod.yml`, `/ready`; ver `DESPLIEGUE.md`.
+
 ## Deuda conocida
 
 | Tema | Situación | Se resuelve en |
@@ -211,11 +227,9 @@ prospecto → `crear_prospecto` → horarios (`consultar_horarios_instalacion`, 
 | Retención de `llamadas_herramienta` | Guarda argumentos (pueden incluir datos personales); falta política de purga | P10 |
 | Lead de ventas | El orquestador no crea el `lead` ni usa la agenda de reuniones del tenant Fuyu; el flujo de ventas de ISP usa el ERP (prospecto/orden) | P9 |
 | Antifraude de pagos | Compara el hash contra todos los comprobantes del ISP en Python (últimos 5000); con volumen hay que indexarlo (BK-tree o pg_trgm/bit_count). Sin conciliación bancaria (v2) | P10 |
-| Purga de imágenes | `purgar_imagenes_vencidas` existe pero nadie la programa | P10 |
 | Avisos fuera de la ventana de 24 h | Si el cliente no escribió en 24 h el aviso queda `sin_ventana`: falta enviar con plantilla aprobada por Meta | P10 |
 | Reintento de eventos fallidos | Un evento con resultado `error` no se reintenta (el ERP ya recibió 200) | P10 |
 | Contrato 1.0 | Se agregó `GET /clientes/{id}`: avisar a Dani en la validación del contrato | P1b |
-| Traspaso sin aviso al personal | La bandeja es un endpoint; falta notificar (WhatsApp/ERP) cuando entra una conversación | P10 |
 | Nombres de modelo por defecto | `gpt-4o-mini` / `gpt-4o` son valores por defecto a confirmar con la cuenta real (OpenAI/Azure) | antes del primer ISP |
 | Langfuse sin probar contra un servidor real | Verificado solo el camino apagado y la configuración; falta una corrida con claves reales | antes del primer ISP |
 | Migración 0003 irreversible | Restaurar desde respaldo para volver atrás | — |

@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import ARRAY, Boolean, CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, func, text
+from sqlalchemy import ARRAY, BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -29,6 +29,10 @@ class Tenant(Base):
     erp_clave_cifrada: Mapped[str | None] = mapped_column(Text)
     # Secreto compartido con el ERP para firmar los eventos que nos envía (HMAC-SHA256), cifrado.
     erp_webhook_secreto_cifrado: Mapped[str | None] = mapped_column(Text)
+    # Cuántos tokens del LLM puede gastar el ISP por mes (None = sin límite). Al agotarse, las conversaciones pasan a una persona.
+    limite_tokens_mes: Mapped[int | None] = mapped_column(BigInteger)
+    politica_privacidad_url: Mapped[str | None] = mapped_column(String(300))  # se cita en el aviso del primer mensaje
+    traspaso_webhook_url: Mapped[str | None] = mapped_column(String(300))  # a dónde avisar cuando una conversación pasa a una persona
     # Cuentas bancarias donde el ISP recibe pagos: [{"banco": ..., "cuenta": ..., "titular": ...}]. Las usa el
     # agente de pagos para comprobar que el comprobante fue a una cuenta del ISP.
     cuentas_pago: Mapped[list] = mapped_column(JSONB, default=list, server_default=text("'[]'::jsonb"))
@@ -85,6 +89,8 @@ class Contacto(PorTenant, Base):
     # Ventas: cuándo se creó su orden de instalación (ya no necesita seguimiento) y cuándo se le escribió para retomar.
     ventas_orden_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     seguimiento_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Cuándo se le mostró el aviso de privacidad (primer mensaje).
+    aviso_privacidad_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Para la ventana de 24 h de WhatsApp.
     ultimo_mensaje_entrante: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

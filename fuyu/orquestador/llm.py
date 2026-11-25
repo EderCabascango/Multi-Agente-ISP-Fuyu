@@ -26,6 +26,8 @@ class LlamadaHerramienta:
 class RespuestaLLM:
     texto: str | None = None
     herramientas: list[LlamadaHerramienta] = field(default_factory=list)
+    tokens_entrada: int = 0
+    tokens_salida: int = 0
 
     def como_mensaje(self) -> dict[str, Any]:
         """El turno del asistente para devolverlo al modelo en la siguiente vuelta."""
@@ -109,8 +111,10 @@ class ModeloOpenAI:
             args["tools"] = herramientas
         if json_estricto:
             args["response_format"] = {"type": "json_object"}
-        msg = self._cliente.chat.completions.create(**args).choices[0].message
+        r = self._cliente.chat.completions.create(**args)
+        msg, uso = r.choices[0].message, getattr(r, "usage", None)
         return RespuestaLLM(
+            tokens_entrada=getattr(uso, "prompt_tokens", 0) or 0, tokens_salida=getattr(uso, "completion_tokens", 0) or 0,
             texto=msg.content,
             herramientas=[LlamadaHerramienta(c.id, c.function.name, _argumentos(c.function.arguments))
                           for c in (msg.tool_calls or [])],

@@ -36,5 +36,12 @@ def orquestador_de_plataforma() -> "Orquestador | None":
     """El orquestador real, o None si no hay clave del LLM (dev): entonces el bot solo hace eco."""
     from fuyu.orquestador.orquestador import Orquestador
 
-    llm = llm_de_plataforma()
-    return Orquestador(llm, settings=get_settings()) if llm else None
+    from fuyu.cola import get_cola
+    from fuyu.orquestador.limites import Limitador
+
+    llm, s, cola = llm_de_plataforma(), get_settings(), get_cola()
+    if llm is None:
+        return None
+    # Con Redis el límite por número vale para todos los workers; sin él, solo para este proceso.
+    limitador = Limitador(s.limite_mensajes_por_minuto, s.limite_mensajes_por_dia, redis=cola._r if cola else None)
+    return Orquestador(llm, settings=s, limitador=limitador)

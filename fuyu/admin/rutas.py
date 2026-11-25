@@ -53,6 +53,10 @@ class TenantUpdate(BaseModel):
     erp_clave: str | None = Field(default=None, min_length=8, description="Se guarda cifrada y no se vuelve a mostrar")
     erp_webhook_secreto: str | None = Field(default=None, min_length=16, description="Firma de los eventos del ERP; se guarda cifrado")
     cuentas_pago: list[CuentaPago] | None = None
+    limite_tokens_mes: int | None = Field(default=None, ge=0, description="Tope mensual de tokens del LLM; null = sin límite")
+    politica_privacidad_url: str | None = Field(default=None, pattern=r"^https://\S+$", max_length=300)
+    traspaso_webhook_url: str | None = Field(default=None, pattern=r"^https?://\S+$", max_length=300,
+                                             description="Se le avisa (POST firmado) cuando una conversación pasa a una persona")
 
 
 class TenantOut(BaseModel):
@@ -70,6 +74,9 @@ class TenantOut(BaseModel):
     erp_configurado: bool
     erp_webhook_configurado: bool
     cuentas_pago: list[CuentaPago]
+    limite_tokens_mes: int | None
+    politica_privacidad_url: str | None
+    traspaso_webhook_url: str | None
     creado: datetime
 
 

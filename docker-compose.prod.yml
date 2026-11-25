@@ -1,0 +1,59 @@
+# Producción en un solo servidor (o como base para otro orquestador).
+#   cp .env.example .env   # y completa: ENTORNO=prod, ADMIN_API_KEY, CLAVE_SECRETOS, OPENAI_API_KEY, LANGFUSE_*, WHATSAPP_*
+#   docker compose -f docker-compose.prod.yml up -d --build
+# La API escucha en el puerto 8000 sin TLS: ponle delante un proxy (Caddy, nginx, el balanceador de tu nube).
+x-app: &app
+  build: .
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql+psycopg://fuyu:${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}@db:5432/fuyu
+    REDIS_URL: redis://redis:6379/0
+  depends_on:
+    migrar: {condition: service_completed_successfully}
+    redis: {condition: service_healthy}
+  restart: unless-stopped
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: fuyu
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}
+      POSTGRES_DB: fuyu
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U fuyu"], interval: 5s, timeout: 3s, retries: 20}
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 20}
+    restart: unless-stopped
+
+  migrar:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://fuyu:${POSTGRES_PASSWORD}@db:5432/fuyu
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db: {condition: service_healthy}
+
+  api:
+    <<: *app
+    ports: ["8000:8000"]
+
+  worker:  # escala con más réplicas repartiendo particiones: command: python -m fuyu.cola.worker --particiones 0,1
+    <<: *app
+    command: ["python", "-m", "fuyu.cola.worker"]
+    healthcheck: {disable: true}
+
+  tareas:  # UNA sola instancia (seguimientos, retención de datos)
+    <<: *app
+    command: ["python", "-m", "fuyu.tareas", "--cada", "300"]
+    healthcheck: {disable: true}
+
+volumes:
+  pgdata:
+  redisdata:
