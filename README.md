@@ -58,12 +58,14 @@ docs/                arquitectura y documento técnico
 ## Arranque local
 
 ```powershell
-docker compose up -d                       # Postgres en localhost:5433 (bases fuyu y fuyu_test)
+docker compose up -d                       # Postgres (localhost:5433, bases fuyu y fuyu_test) y Redis (localhost:6380)
 python -m venv .venv
 .\.venv\Scripts\pip install -e ".[dev]"
 copy .env.example .env                     # y completa ADMIN_API_KEY y CLAVE_SECRETOS
 .\.venv\Scripts\alembic upgrade head
 .\.venv\Scripts\uvicorn fuyu.main:app --reload
+# Opcional, para probar la cola como en producción: REDIS_URL=redis://localhost:6380/0 en .env y, en otra terminal,
+.\.venv\Scripts\python -m fuyu.cola.worker
 ```
 
 Documentación interactiva: http://127.0.0.1:8000/docs (botón **Authorize** con la clave que corresponda).
