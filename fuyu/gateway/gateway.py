@@ -25,6 +25,7 @@ from fuyu.erp.cliente import (
 from fuyu.erp.contrato import AuditoriaIn, UsuarioERP
 from fuyu.gateway.catalogo import CATALOGO
 from fuyu.gateway.herramienta import ErrorHerramienta, Herramienta, Resultado
+from fuyu.gateway.externos import envolver_campos
 from fuyu.gateway.modelos import LlamadaHerramienta
 from fuyu.gateway.redaccion import redactar, redactar_texto
 from fuyu.nucleo.modelos import Contacto, Tenant
@@ -130,6 +131,8 @@ class ToolGateway:
             self._db.rollback()
             return _falla("error_interno", "La herramienta falló; no se pudo completar"), "error"
 
+        if ctx.agente == "asistente" and herramienta.externos:
+            datos = envolver_campos(datos, herramienta.externos)  # el texto de clientes y documentos entra como dato, no como orden
         if herramienta.escribe and erp is not None:
             self._auditar_en_erp(erp, herramienta, datos)
         return Resultado(ok=True, datos=datos), "ok"

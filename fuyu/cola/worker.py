@@ -10,7 +10,6 @@ import argparse
 import logging
 import signal
 import threading
-import time
 
 from fuyu.agentes.base import Agente, get_agente
 from fuyu.canales.whatsapp.cliente import FabricaClientes, cliente_de_tenant
@@ -26,14 +25,13 @@ log = logging.getLogger(__name__)
 class Worker:
     def __init__(
         self, cola: ColaRedis, agente: Agente, fabrica: FabricaClientes = cliente_de_tenant,
-        particiones: list[int] | None = None, espera: float = 0.2, retroceso: float = 1.0,
+        particiones: list[int] | None = None, espera: float = 0.2,
     ):
         self.cola = cola
         self.agente = agente
         self.fabrica = fabrica
         self.particiones = particiones if particiones is not None else list(range(cola.particiones))
         self.espera = espera  # pausa cuando la partición está vacía
-        self.retroceso = retroceso  # base de la espera tras un fallo (se duplica en cada intento)
 
     def procesar(self, p: int, crudo: str, item: dict) -> None:
         """Procesa un mensaje y lo confirma, o lo falla (reintento o `muertos`). Nunca lanza."""
@@ -47,10 +45,9 @@ class Worker:
         except Exception as e:
             db.rollback()
             muerto = self.cola.fallar(p, crudo, repr(e))
+            # Sin dormir: el mensaje queda diferido (con retroceso) y el worker sigue con los demás clientes.
             log.exception("Falló el procesamiento (intento %s/%s)%s", item["intentos"] + 1, self.cola.max_intentos,
-                          ": pasa a mensajes muertos" if muerto else "")
-            if not muerto:
-                time.sleep(self.retroceso * 2 ** item["intentos"])
+                          ": pasa a mensajes muertos" if muerto else "; se reintenta más tarde sin frenar a los demás")
         finally:
             db.close()
 

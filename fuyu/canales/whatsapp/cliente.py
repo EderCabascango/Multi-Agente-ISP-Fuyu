@@ -37,6 +37,11 @@ class ClienteWhatsApp(Protocol):
         """Descarga una imagen o documento que envió el cliente. Devuelve (contenido, tipo MIME)."""
         ...
 
+    def enviar_plantilla(self, telefono: str, nombre_plantilla: str, idioma: str, parametros: list[str]) -> str | None:
+        """Envía una plantilla aprobada por Meta (HSM): la única forma de escribir pasadas 24 h del último mensaje del cliente.
+        `parametros` llena {{1}}, {{2}}... del cuerpo en orden. Devuelve el id del mensaje."""
+        ...
+
 
 MAX_MEDIA_BYTES = 8 * 1024 * 1024
 
@@ -82,6 +87,14 @@ class ClienteMeta:
     def marcar_leido(self, message_id: str) -> None:
         self._post({"messaging_product": "whatsapp", "status": "read", "message_id": message_id})
 
+    def enviar_plantilla(self, telefono: str, nombre_plantilla: str, idioma: str, parametros: list[str]) -> str | None:
+        plantilla: dict = {"name": nombre_plantilla, "language": {"code": idioma}}
+        if parametros:
+            plantilla["components"] = [{"type": "body", "parameters": [{"type": "text", "text": p[:1024]} for p in parametros]}]
+        datos = self._post({"messaging_product": "whatsapp", "recipient_type": "individual", "to": telefono,
+                            "type": "template", "template": plantilla})
+        return (datos.get("messages") or [{}])[0].get("id")
+
     def descargar_media(self, media_id: str) -> tuple[bytes, str]:
         """Meta entrega primero la URL temporal del archivo y luego el archivo (ambos con el token)."""
         headers = {"Authorization": f"Bearer {self._token}"}
@@ -109,6 +122,7 @@ class ClienteSimulado:
     def __init__(self):
         self.enviados: list[tuple[str, Saliente]] = []
         self.leidos: list[str] = []
+        self.plantillas: list[tuple[str, str, str, list[str]]] = []  # (teléfono, plantilla, idioma, parámetros)
         self.medios: dict[str, tuple[bytes, str]] = {}  # media_id -> (contenido, mime): lo que "descargaría" de Meta
 
     def enviar(self, telefono: str, mensaje: Saliente) -> str | None:
@@ -117,6 +131,10 @@ class ClienteSimulado:
 
     def marcar_leido(self, message_id: str) -> None:
         self.leidos.append(message_id)
+
+    def enviar_plantilla(self, telefono: str, nombre_plantilla: str, idioma: str, parametros: list[str]) -> str | None:
+        self.plantillas.append((telefono, nombre_plantilla, idioma, list(parametros)))
+        return f"sim-tpl-{uuid.uuid4().hex}"
 
     def descargar_media(self, media_id: str) -> tuple[bytes, str]:
         if media_id not in self.medios:

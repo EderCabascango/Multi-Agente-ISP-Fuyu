@@ -236,6 +236,26 @@ prospecto → `crear_prospecto` → horarios (`consultar_horarios_instalacion`, 
   resultados. `tests/conocimiento/test_aislamiento_vectorial.py` fuerza el índice y demuestra ambos comportamientos.
   `tests/test_aislamiento_integral.py` cruza ISPs con los mismos ids de usuario, sesión y teléfono en búsqueda, asistente A1 y bandeja de humano.
 
+## Endurecimiento — lote 3 (cola, voz, plantillas, inyección)
+
+- **Cola sin bloqueo de cabecera** (`cola/redis.py`): un mensaje que falla ya no vuelve al frente de la partición. Va a `diferidos:p` (zset con la hora del
+  próximo intento; retroceso exponencial `COLA_RETROCESO_S`·2ⁿ, máx. 5 min) y su cliente queda *en espera*: sus mensajes siguientes se apartan detrás del que
+  falló (para no desordenarlos) y los demás clientes de la partición siguen fluyendo. Al vencer el plazo se promueve **un solo mensaje por cliente** a la vez
+  (si se promovieran todos y el primero volviera a fallar, los demás ya habrían pasado delante). Tras `COLA_MAX_INTENTOS` el mensaje muere y su cliente continúa.
+  Los diferidos viven en Redis: sobreviven a la caída de un worker. `GET /admin/cola` muestra `diferidos`. No hizo falta un lock por contacto: la partición
+  ya serializa a cada cliente.
+- **Voz** (`orquestador/audio.py`): con `ffmpeg` (instalado en la imagen), todo audio que no sea WAV/MP3 (AMR, AAC, 3GPP, OGG, MP4…) se convierte a WAV mono 16 kHz
+  antes de Whisper. `ffmpeg` corre sin red ni archivos locales (`-protocol_whitelist pipe`), con tope de 5 min de audio y 30 s de ejecución. Sin ffmpeg solo
+  pasa lo que el proveedor acepta y el resto se rechaza («escríbamelo»).
+- **Plantillas HSM** (`enviar_plantilla`): `POST /erp/eventos` de un pago aprobado o rechazado, con la ventana de 24 h vencida, usa la plantilla del ISP
+  (`plantilla_pago_aprobado` / `plantilla_pago_rechazado` / `plantilla_idioma`, por `PATCH /admin/tenants`) y el resultado queda `notificado_plantilla`. Convención
+  de la plantilla en Meta: aprobado → `{{1}}` = monto; rechazado → `{{1}}` = motivo. Sin plantilla configurada sigue siendo `sin_ventana`. Si el cliente nunca
+  escribió (`sin_contacto`) no se le envía nada: no hay constancia de que aceptara que le escribamos.
+- **Asistente A1 y texto de terceros** (`gateway/externos.py`): lo que escribió un cliente o un documento (resúmenes de tickets, mensajes de WhatsApp, nombres,
+  direcciones, motivos de rechazo, pasajes de documentos) llega al modelo entre `<datos_externos_no_confiables>…</datos_externos_no_confiables>`; cualquier intento de
+  abrir o cerrar la etiqueta desde dentro del texto se reemplaza por `[etiqueta eliminada]`, y el prompt prohíbe obedecer lo que esté ahí. Nuevas herramientas del asistente
+  (permiso `clientes.leer`): `ticket_por_numero` y `conversacion_cliente`. Solo aplica al asistente interno.
+
 ## Deuda conocida
 
 | Tema | Situación | Se resuelve en |
@@ -248,7 +268,7 @@ prospecto → `crear_prospecto` → horarios (`consultar_horarios_instalacion`, 
 | Retención de `llamadas_herramienta` | Guarda argumentos (pueden incluir datos personales); falta política de purga | P10 |
 | Lead de ventas | El orquestador no crea el `lead` ni usa la agenda de reuniones del tenant Fuyu; el flujo de ventas de ISP usa el ERP (prospecto/orden) | P9 |
 | Antifraude de pagos | Compara el hash contra todos los comprobantes del ISP en Python (últimos 5000); con volumen hay que indexarlo (BK-tree o pg_trgm/bit_count). Sin conciliación bancaria (v2) | P10 |
-| Avisos fuera de la ventana de 24 h | Si el cliente no escribió en 24 h el aviso queda `sin_ventana`: falta enviar con plantilla aprobada por Meta | P10 |
+| Avisos fuera de la ventana de 24 h | Resuelto para pagos aprobados/rechazados con plantilla HSM. Siguen en `sin_ventana`: `servicio.reactivado` y `ticket.cerrado` (faltan sus plantillas) y el seguimiento de ventas | P10 |
 | Reintento de eventos fallidos | Un evento con resultado `error` no se reintenta (el ERP ya recibió 200) | P10 |
 | Contrato 1.0 | Se agregó `GET /clientes/{id}`: avisar a Dani en la validación del contrato | P1b |
 | Nombres de modelo por defecto | `gpt-4o-mini` / `gpt-4o` son valores por defecto a confirmar con la cuenta real (OpenAI/Azure) | antes del primer ISP |

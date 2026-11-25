@@ -32,6 +32,10 @@ Con la clave de superadmin (`/admin/*`):
 - **Salud:** `GET /health` (versión y módulos) y `GET /ready` (503 si la base o Redis no responden). La imagen ya trae `HEALTHCHECK`.
 - **Cola:** `GET /admin/cola` (pendientes, en proceso, muertos). Un mensaje que falla 3 veces va a `muertos`; tras arreglar la causa,
   `POST /admin/cola/muertos/reencolar`. Redis debe tener persistencia (`appendonly yes`, ya en el compose).
+- **Reintentos:** un mensaje que falla se difiere con retroceso (`COLA_RETROCESO_S`, se duplica en cada intento) sin frenar a los demás clientes; `GET /admin/cola`
+  muestra `diferidos` y `muertos`.
+- **Plantillas de WhatsApp (HSM):** para avisar de un pago pasadas 24 h, cree en Meta dos plantillas de categoría *utility* con un parámetro `{{1}}` (monto / motivo) y
+  regístrelas con `PATCH /admin/tenants/{id}` (`plantilla_pago_aprobado`, `plantilla_pago_rechazado`, `plantilla_idioma`). Meta debe aprobarlas antes.
 - **Escalar workers:** el orden por cliente se garantiza porque cada partición la lee un solo hilo. Para repartir entre procesos,
   asigne particiones distintas a cada uno (`--particiones 0,1` y `--particiones 2,3`). Dos workers sobre la misma partición pueden
   desordenar mensajes. `COLA_PARTICIONES` (4 por defecto) es el techo de paralelismo; cambiarlo con mensajes en cola cambia a qué

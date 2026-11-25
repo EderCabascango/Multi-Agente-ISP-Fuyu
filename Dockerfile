@@ -4,6 +4,10 @@ FROM python:3.11-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /app
 
+# ffmpeg: convierte las notas de voz de WhatsApp (AMR, AAC, OGG) a WAV antes de transcribirlas
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
 # Dependencias y paquete (incluye el panel web estático)
 COPY pyproject.toml ./
 COPY fuyu ./fuyu

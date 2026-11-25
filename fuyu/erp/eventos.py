@@ -67,6 +67,18 @@ def mensaje_para(e: EventoERP) -> str | None:
     return None
 
 
+def plantilla_para(tenant: Tenant, e: EventoERP) -> tuple[str, list[str]] | None:
+    """(plantilla, parámetros) para avisar de un pago fuera de la ventana de 24 h, si el ISP la tiene configurada.
+
+    Convención de la plantilla en Meta: pago aprobado -> {{1}} = monto («$70.00», o «su pago» si el ERP no lo envió);
+    pago rechazado -> {{1}} = motivo (o «sin detalle»)."""
+    if e.tipo == "pago.aprobado" and tenant.plantilla_pago_aprobado:
+        return tenant.plantilla_pago_aprobado, [_monto(e.datos).removeprefix(" de ") or "su pago"]
+    if e.tipo == "pago.rechazado" and tenant.plantilla_pago_rechazado:
+        return tenant.plantilla_pago_rechazado, [str(e.datos.get("motivo") or "").strip()[:200] or "sin detalle"]
+    return None
+
+
 def avisar(db: Session, tenant: Tenant, e: EventoERP, erp, whatsapp, ahora: datetime) -> str:
     texto = mensaje_para(e)
     if texto is None:
@@ -87,16 +99,26 @@ def avisar(db: Session, tenant: Tenant, e: EventoERP, erp, whatsapp, ahora: date
             break
     if contacto is None:
         return "sin_contacto"
-    if contacto.ultimo_mensaje_entrante is None or ahora - contacto.ultimo_mensaje_entrante > VENTANA:
-        return "sin_ventana"  # hará falta una plantilla aprobada por Meta (P10)
-    saliente, wamid, error = Texto(texto=texto), None, None
+    fuera_de_ventana = contacto.ultimo_mensaje_entrante is None or ahora - contacto.ultimo_mensaje_entrante > VENTANA
+    plantilla = plantilla_para(tenant, e) if fuera_de_ventana else None
+    if fuera_de_ventana and plantilla is None:
+        return "sin_ventana"  # sin plantilla HSM configurada no se puede escribir: queda registrado, no se pierde en silencio
+    wamid = error = None
+    if plantilla:
+        nombre, parametros = plantilla
+        saliente = Texto(texto=f"[Plantilla {nombre}] " + " · ".join(parametros))  # lo que queda en el historial
+    else:
+        saliente = Texto(texto=texto)
     try:
-        wamid = whatsapp.enviar(contacto.telefono, saliente)
+        wamid = (whatsapp.enviar_plantilla(contacto.telefono, nombre, tenant.plantilla_idioma, parametros) if plantilla
+                 else whatsapp.enviar(contacto.telefono, saliente))
     except ErrorWhatsApp as ex:
         error = str(ex)
         log.error("No se pudo avisar al contacto %s del evento %s: %s", contacto.id, e.id, ex)
     registrar_saliente(db, tenant, contacto, saliente, wamid, error)
-    return "error" if error else "notificado"
+    if error:
+        return "error"
+    return "notificado_plantilla" if plantilla else "notificado"
 
 
 @router.post("/eventos")

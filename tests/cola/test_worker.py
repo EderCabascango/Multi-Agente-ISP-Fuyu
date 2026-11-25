@@ -29,7 +29,7 @@ class Falla:
 @pytest.fixture
 def trabajador(con_cola, cliente_wa):
     def crear(agente=None) -> Worker:
-        return Worker(con_cola, agente or AgenteEco(), fabrica=lambda _t: cliente_wa, espera=0.01, retroceso=0)
+        return Worker(con_cola, agente or AgenteEco(), fabrica=lambda _t: cliente_wa, espera=0.01)
 
     return crear
 
@@ -78,7 +78,7 @@ def test_un_mensaje_que_siempre_falla_termina_en_muertos(client, trabajador, cli
     enviar(client, payload(texto("Hola", "w1")))
     vaciar(trabajador(Falla(veces=99)))
     assert cliente_wa.enviados == []
-    assert con_cola.estado() == {"particiones": 4, "pendientes": 0, "en_proceso": 0, "muertos": 1}
+    assert con_cola.estado() == {"particiones": 4, "pendientes": 0, "en_proceso": 0, "diferidos": 0, "muertos": 1}
     assert "fallo del agente" in con_cola.muertos()[0]["error"]
 
 
@@ -111,3 +111,22 @@ def test_los_hilos_atienden_las_particiones_hasta_que_se_les_pide_parar(client, 
         parar.set()
         hilo.join(timeout=10)
     assert cliente_wa.textos() == ["Eco: Hola"] and not hilo.is_alive()
+
+
+def test_un_cliente_que_falla_no_detiene_a_otro_en_la_misma_particion(client, con_cola, cliente_wa):
+    """Con el worker real: el mensaje de A falla y B (en su misma partición) recibe su respuesta sin esperar."""
+    class FallaA:
+        def responder(self, db, tenant, contacto, mensaje):
+            if mensaje.telefono == a:
+                raise RuntimeError("A siempre falla")
+            return AgenteEco().responder(db, tenant, contacto, mensaje)
+
+    candidatos = [f"5939910{i:05d}" for i in range(200)]
+    a = candidatos[0]
+    b = next(t for t in candidatos[1:] if con_cola.particion_de(f"123456789:{t}") == con_cola.particion_de(f"123456789:{a}"))
+    con_cola.retroceso = 3600  # el reintento de A queda lejos: no puede ser lo que desbloquea a B
+    enviar(client, payload(texto("de A", "wa1", desde=a), texto("de B", "wb1", desde=b), texto("otro de A", "wa2", desde=a),
+                           texto("otro de B", "wb2", desde=b)))
+    vaciar(Worker(con_cola, FallaA(), fabrica=lambda _t: cliente_wa, espera=0.01))
+    assert cliente_wa.textos() == ["Eco: de B", "Eco: otro de B"]  # B completo y en orden; nada de A se adelantó
+    assert con_cola.estado()["diferidos"] == 2  # los dos mensajes de A esperan su reintento, en orden

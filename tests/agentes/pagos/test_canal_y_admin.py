@@ -58,3 +58,31 @@ def test_admin_configura_las_cuentas_del_isp_y_puede_contratar_pagos(client_supe
     assert r.json()["cuentas_pago"][0]["cuenta"] == "2200123456"
     mala = client_superadmin.patch(f"/admin/tenants/{t.json()['id']}", json={"cuentas_pago": [{"banco": "B", "cuenta": "1"}]})
     assert mala.status_code == 422
+
+
+def test_plantilla_hsm_por_la_api_de_meta():
+    vistos = []
+
+    def manejador(req: httpx.Request) -> httpx.Response:
+        vistos.append(req)
+        return httpx.Response(200, json={"messages": [{"id": "wamid.TPL"}]})
+
+    c = cliente_meta(manejador)
+    assert c.enviar_plantilla("593982892471", "pago_aprobado_v1", "es", ["$70.00"]) == "wamid.TPL"
+    cuerpo = __import__("json").loads(vistos[0].content)
+    assert cuerpo == {"messaging_product": "whatsapp", "recipient_type": "individual", "to": "593982892471", "type": "template",
+                      "template": {"name": "pago_aprobado_v1", "language": {"code": "es"},
+                                   "components": [{"type": "body", "parameters": [{"type": "text", "text": "$70.00"}]}]}}
+    c.enviar_plantilla("593982892471", "sin_parametros", "es_EC", [])
+    assert "components" not in __import__("json").loads(vistos[1].content)["template"]
+    assert str(vistos[0].url).endswith("/123456789/messages")
+
+
+def test_admin_configura_las_plantillas(client_superadmin):
+    t = client_superadmin.post("/admin/tenants", json={"slug": "isp-hsm", "nombre": "ISP HSM", "agentes": ["pagos"]}).json()
+    assert (t["plantilla_pago_aprobado"], t["plantilla_idioma"]) == (None, "es")
+    r = client_superadmin.patch(f"/admin/tenants/{t['id']}", json={"plantilla_pago_aprobado": "pago_aprobado_v1",
+                                                                  "plantilla_pago_rechazado": "pago_rechazado_v1", "plantilla_idioma": "es_EC"})
+    assert r.json()["plantilla_pago_aprobado"] == "pago_aprobado_v1" and r.json()["plantilla_idioma"] == "es_EC"
+    for malo in ({"plantilla_pago_aprobado": "Pago Aprobado"}, {"plantilla_idioma": "español"}):
+        assert client_superadmin.patch(f"/admin/tenants/{t['id']}", json=malo).status_code == 422

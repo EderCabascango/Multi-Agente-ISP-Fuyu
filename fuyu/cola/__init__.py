@@ -15,7 +15,7 @@ __all__ = ["ColaRedis", "get_cola"]
 @lru_cache
 def _cola_de_plataforma() -> ColaRedis | None:
     s = get_settings()
-    return ColaRedis.desde_url(s.redis_url, s.cola_particiones, s.cola_max_intentos) if s.redis_url else None
+    return ColaRedis.desde_url(s.redis_url, s.cola_particiones, s.cola_max_intentos, s.cola_retroceso_s) if s.redis_url else None
 
 
 def get_cola() -> ColaRedis | None:

@@ -14,7 +14,12 @@ from typing import Any, Literal
 
 from pydantic import Field
 
+from sqlalchemy import select
+
+from fuyu.canales.whatsapp.modelos import Mensaje
 from fuyu.conocimiento.busqueda import buscar
+from fuyu.nucleo.contactos import buscar_contacto
+from fuyu.nucleo.telefonos import TelefonoInvalido
 from fuyu.erp.cliente import ClienteErp
 from fuyu.erp.contrato import (
     CategoriaTicket,
@@ -275,6 +280,40 @@ def _de_cliente(consulta: str, leer):
     return ejecutar
 
 
+class EntradaTicketId(Entrada):
+    ticket_id: int
+
+
+def _ticket_de_personal(erp: ClienteErp, e: EntradaTicketId, ctx) -> Any:
+    ctx.fuentes.append({"tipo": "erp", "registro": f"ticket {e.ticket_id}", "consulta": "ticket"})
+    return _dump(erp.ver_ticket(e.ticket_id))
+
+
+MENSAJES_DE_CONVERSACION = 10
+
+
+def _conversacion_cliente(erp: ClienteErp, e: EntradaClienteId, ctx) -> Any:
+    """Los últimos mensajes que ese cliente intercambió con el asistente por WhatsApp (si ha escrito)."""
+    cliente = erp.cliente(e.cliente_id)
+    mensajes: list[dict] = []
+    for tel in cliente.telefonos:
+        try:
+            contacto = buscar_contacto(ctx.db, ctx.tenant.id, tel)
+        except TelefonoInvalido:
+            continue
+        if contacto is None:
+            continue
+        filas = ctx.db.scalars(select(Mensaje).where(Mensaje.tenant_id == ctx.tenant.id, Mensaje.contacto_id == contacto.id,
+                                                    Mensaje.texto.is_not(None)).order_by(Mensaje.id.desc())
+                               .limit(MENSAJES_DE_CONVERSACION)).all()
+        mensajes += [{"de": "cliente" if m.direccion == "entrante" else "asistente", "texto": m.texto,
+                      "cuando": m.creado.isoformat()} for m in reversed(filas)]
+    ctx.fuentes.append({"tipo": "conversacion", "registro": f"cliente id {e.cliente_id}", "consulta": "mensajes de WhatsApp"})
+    if not mensajes:
+        return {"mensajes": [], "nota": "Este cliente no ha escrito por WhatsApp al asistente."}
+    return {"mensajes": mensajes}
+
+
 def _h(nombre, descripcion, entrada, agentes, ejecutar, **kw) -> Herramienta:
     return Herramienta(nombre, descripcion, entrada, frozenset(agentes), ejecutar, **kw)
 
@@ -315,13 +354,14 @@ CATALOGO: dict[str, Herramienta] = {
            "Busca en los documentos del ISP (políticas de cortes y cobranza, planes y promociones vigentes, guías técnicas). "
            "Úsala para textos y procedimientos; para saldos, facturas o estado del servicio usa las herramientas del ERP. "
            "Cita la fuente que devuelve.",
-           EntradaConsulta, ["soporte", "ventas", "pagos", "asistente"], _buscar_conocimiento, usa_erp=False),
+           EntradaConsulta, ["soporte", "ventas", "pagos", "asistente"], _buscar_conocimiento, usa_erp=False,
+           externos=("texto",)),
         _h("listar_planes",
            "Planes de internet vigentes con velocidad y precio mensual.",
            SinArgumentos, ["ventas", "asistente"], _planes),
         _h("buscar_cliente",
            "Busca clientes por nombre, cédula o teléfono. Puede devolver varios homónimos.",
-           EntradaBuscarCliente, ["asistente"], _buscar_cliente, permiso="clientes.leer"),
+           EntradaBuscarCliente, ["asistente"], _buscar_cliente, permiso="clientes.leer", externos=("nombre", "direccion")),
         _h("estado_cuenta_cliente",
            "Deuda, facturas pendientes, días de mora y último pago de un cliente.",
            EntradaClienteId, ["asistente"], _de_cliente("estado de cuenta", lambda erp, i: erp.estado_cuenta(i)),
@@ -329,7 +369,13 @@ CATALOGO: dict[str, Herramienta] = {
         _h("pagos_cliente",
            "Pagos reportados y su estado (pendiente de validación, aprobado, rechazado) de un cliente.",
            EntradaClienteId, ["asistente"], _de_cliente("pagos", lambda erp, i: erp.buscar_pagos(cliente_id=i)),
-           permiso="estado_cuenta.leer"),
+           permiso="estado_cuenta.leer", externos=("motivo_rechazo", "titular")),
+        _h("ticket_por_numero",
+           "Un ticket de soporte por su número: categoría, estado, técnico y el resumen que quedó escrito.",
+           EntradaTicketId, ["asistente"], _ticket_de_personal, permiso="clientes.leer", externos=("resumen",)),
+        _h("conversacion_cliente",
+           "Los últimos mensajes que un cliente intercambió por WhatsApp con el asistente (lo que él escribió y lo que se le respondió).",
+           EntradaClienteId, ["asistente"], _conversacion_cliente, permiso="clientes.leer", externos=("texto",)),
         _h("servicio_cliente",
            "Plan, estado del servicio, IP, ONU y caja NAP de un cliente (información de red).",
            EntradaClienteId, ["asistente"], _de_cliente("servicio", lambda erp, i: erp.servicio(i)), permiso="red.leer"),

@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import select
 
 from fuyu.canales.whatsapp.modelos import Mensaje
+from fuyu.canales.whatsapp.cliente import ClienteSimulado as ClienteSimuladoBase
 from fuyu.erp.cliente import get_fabrica_erp
 from fuyu.erp.contrato import DecisionPago, PagoIn
 from fuyu.erp.modelos import EventoRecibido
@@ -160,3 +161,68 @@ def test_pago_rechazado_explica_el_motivo(client, isp, maria, cliente_wa, erp, e
     for e in eventos():
         enviar(client, e)
     assert "No pudimos validar su pago. Motivo: El comprobante no coincide." in cliente_wa.textos()[0]
+
+
+# ---------- Plantillas HSM fuera de la ventana de 24 h ----------
+
+@pytest.fixture
+def fuera_de_ventana(maria, db):
+    maria.ultimo_mensaje_entrante = AHORA - timedelta(hours=30)
+    db.commit()
+    return maria
+
+
+def configurar_plantillas(db, aprobado="pago_aprobado_v1", rechazado="pago_rechazado_v1"):
+    t = db.get(Tenant, tenant_id())
+    t.plantilla_pago_aprobado, t.plantilla_pago_rechazado = aprobado, rechazado
+    db.commit()
+
+
+def test_pago_aprobado_fuera_de_ventana_usa_la_plantilla(client, isp, fuera_de_ventana, cliente_wa, db):
+    configurar_plantillas(db)
+    r = enviar(client, evento())
+    assert r.json() == {"status": "ok", "resultado": "notificado_plantilla"}
+    assert cliente_wa.plantillas == [(MARIA, "pago_aprobado_v1", "es", ["$70.00"])]
+    assert cliente_wa.enviados == []  # texto libre no: Meta lo rechazaría fuera de ventana
+    assert salientes(db) == ["[Plantilla pago_aprobado_v1] $70.00"]  # queda en el historial
+
+
+def test_pago_rechazado_fuera_de_ventana_lleva_el_motivo(client, isp, fuera_de_ventana, cliente_wa, db):
+    configurar_plantillas(db)
+    assert enviar(client, evento("e-rech", "pago.rechazado", motivo="El comprobante no coincide")).json()["resultado"] == "notificado_plantilla"
+    assert cliente_wa.plantillas == [(MARIA, "pago_rechazado_v1", "es", ["El comprobante no coincide"])]
+    enviar(client, evento("e-rech2", "pago.rechazado", cliente_id=1, otro="x"))  # sin motivo del ERP
+    assert cliente_wa.plantillas[-1][3] == ["sin detalle"]
+
+
+def test_sin_plantilla_configurada_sigue_siendo_sin_ventana(client, isp, fuera_de_ventana, cliente_wa):
+    assert enviar(client, evento()).json()["resultado"] == "sin_ventana"
+    assert cliente_wa.plantillas == [] and cliente_wa.enviados == []
+
+
+def test_la_plantilla_es_por_tipo_de_evento(client, isp, fuera_de_ventana, cliente_wa, db):
+    configurar_plantillas(db, aprobado="pago_aprobado_v1", rechazado=None)
+    assert enviar(client, evento("e1", "pago.rechazado", motivo="x")).json()["resultado"] == "sin_ventana"
+    assert enviar(client, evento("e2", "servicio.reactivado")).json()["resultado"] == "sin_ventana"  # sin plantilla para ese evento
+    assert enviar(client, evento("e3")).json()["resultado"] == "notificado_plantilla"
+
+
+def test_dentro_de_la_ventana_se_prefiere_el_texto_libre(client, isp, maria, cliente_wa, db):
+    configurar_plantillas(db)
+    assert enviar(client, evento()).json()["resultado"] == "notificado"
+    assert cliente_wa.plantillas == [] and "validado" in cliente_wa.textos()[0]
+
+
+def test_si_meta_rechaza_la_plantilla_queda_como_error(client, isp, fuera_de_ventana, db):
+    from fuyu.canales.whatsapp.cliente import ErrorWhatsApp, get_fabrica_clientes
+
+    class Rechaza(ClienteSimuladoBase):
+        def enviar_plantilla(self, *a, **k):
+            raise ErrorWhatsApp(400, "Template name does not exist")
+
+    app.dependency_overrides[get_fabrica_clientes] = lambda: (lambda _t: Rechaza())
+    try:
+        configurar_plantillas(db)
+        assert enviar(client, evento()).json()["resultado"] == "error"
+    finally:
+        app.dependency_overrides.pop(get_fabrica_clientes, None)

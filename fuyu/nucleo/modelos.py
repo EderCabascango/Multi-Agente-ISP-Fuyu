@@ -34,6 +34,10 @@ class Tenant(Base):
     # Dónde está el ISP: define "hoy" y el horario comercial de sus clientes (comprobantes, seguimientos).
     zona_horaria: Mapped[str] = mapped_column(String(64), default="America/Guayaquil", server_default="America/Guayaquil")
     pais: Mapped[str] = mapped_column(String(2), default="EC", server_default="EC")  # ISO 3166-1 alfa-2
+    # Plantillas aprobadas por Meta (HSM) para avisar de un pago cuando ya pasó la ventana de 24 h. {{1}} = monto o motivo.
+    plantilla_pago_aprobado: Mapped[str | None] = mapped_column(String(100))
+    plantilla_pago_rechazado: Mapped[str | None] = mapped_column(String(100))
+    plantilla_idioma: Mapped[str] = mapped_column(String(10), default="es", server_default="es")
     # Cuántos tokens del LLM puede gastar el ISP por mes (None = sin límite). Al agotarse, las conversaciones pasan a una persona.
     limite_tokens_mes: Mapped[int | None] = mapped_column(BigInteger)
     politica_privacidad_url: Mapped[str | None] = mapped_column(String(300))  # se cita en el aviso del primer mensaje

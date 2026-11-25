@@ -8,7 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from fuyu.nucleo.db import Base, PorTenant
 
 # Qué pasó con el aviso al cliente.
-RESULTADOS = ("notificado", "sin_ventana", "sin_contacto", "sin_aviso", "error")
+RESULTADOS = ("notificado", "notificado_plantilla", "sin_ventana", "sin_contacto", "sin_aviso", "error")
 
 
 class EventoRecibido(PorTenant, Base):

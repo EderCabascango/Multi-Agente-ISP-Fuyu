@@ -57,6 +57,7 @@ class Settings(BaseSettings):
     redis_url: str = ""
     cola_particiones: int = Field(default=4, ge=1, le=64)  # un cliente siempre cae en la misma: sus mensajes van en orden
     cola_max_intentos: int = Field(default=3, ge=1, le=10)
+    cola_retroceso_s: float = Field(default=2.0, ge=0)  # espera tras el 1.er fallo; se duplica en cada intento (máx. 5 min)
 
     # Cumplimiento de la Ley de Protección de Datos: aviso y consentimiento en el primer mensaje. Solo se apaga en tests.
     aviso_privacidad_activo: bool = True

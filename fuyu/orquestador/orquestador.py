@@ -14,7 +14,7 @@ from fuyu.canales.whatsapp.modelos import Mensaje
 from fuyu.erp.cliente import FabricaErp, erp_de_tenant
 from fuyu.nucleo.config import Settings, get_settings
 from fuyu.nucleo.modelos import Contacto, Tenant
-from fuyu.orquestador import avisos, traspaso, trazas, uso
+from fuyu.orquestador import audio, avisos, traspaso, trazas, uso
 from fuyu.orquestador.limites import AVISAR, IGNORAR, Limitador
 from fuyu.orquestador.grafo import Dependencias, construir_grafo
 from fuyu.orquestador.historial import historial
@@ -24,6 +24,7 @@ log = logging.getLogger(__name__)
 
 AUDIO_NO_DESCARGADO = "No pude abrir su nota de voz, mi estimado/a. ¿Podría enviarla de nuevo o escribirme su consulta? 🙏"
 AUDIO_LARGO = "Su nota de voz es muy larga para mí, mi estimado/a. ¿Me resume su consulta por escrito o en un audio más corto? 🙏"
+AUDIO_FORMATO = "No puedo procesar el formato de ese audio, mi estimado/a. ¿Me lo podría escribir, por favor? 🙏"
 AUDIO_NO_ENTENDIDO = "No logré entender su audio, mi estimado/a. ¿Me lo podría escribir, por favor? 🙏"
 LIMITE_RAPIDO = "Está enviando muchos mensajes seguidos, mi estimado/a. Démonos un momento y le sigo atendiendo. 🙏"
 LIMITE_DE_USO = "En este momento no puedo atenderle de forma automática. Una persona de nuestro equipo le escribirá por este chat. 🙏"
@@ -43,10 +44,12 @@ class Orquestador:
     def __init__(
         self, llm: ModeloLLM, fabrica_erp: FabricaErp = erp_de_tenant, settings: Settings | None = None,
         fabrica_whatsapp: FabricaClientes = cliente_de_tenant, limitador: Limitador | None = None,
+        normalizador=audio.normalizar,
     ):
         self._llm = llm
         self._fabrica_erp = fabrica_erp
         self._fabrica_whatsapp = fabrica_whatsapp
+        self._normalizar_audio = normalizador
         self._settings = settings or get_settings()
         self._limitador = limitador or Limitador(self._settings.limite_mensajes_por_minuto,
                                                  self._settings.limite_mensajes_por_dia)
@@ -129,6 +132,11 @@ class Orquestador:
             return AUDIO_NO_DESCARGADO
         if len(contenido) > self._settings.audio_max_bytes:
             return AUDIO_LARGO
+        try:
+            contenido, mime = self._normalizar_audio(contenido, mime)  # AMR/AAC/OGG -> WAV con ffmpeg
+        except audio.AudioNoSoportado as e:
+            log.warning("Audio no soportado (%s): %s", mensaje.media_id, e)
+            return AUDIO_FORMATO
         texto = (self._llm.transcribir(contenido, mime) or "").strip()
         if not texto:
             return AUDIO_NO_ENTENDIDO

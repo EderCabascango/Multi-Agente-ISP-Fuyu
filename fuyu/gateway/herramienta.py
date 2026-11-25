@@ -42,6 +42,7 @@ class Herramienta:
     escribe: bool = False
     requiere_cliente: bool = False
     usa_erp: bool = True  # False: no necesita el ERP del ISP (p. ej. buscar en sus documentos)
+    externos: tuple[str, ...] = ()  # campos de la respuesta con texto de terceros: el asistente interno los recibe delimitados
     permiso: str | None = None  # permiso del usuario del ERP que exige (solo el asistente interno)
 
     def esquema(self) -> dict[str, Any]:

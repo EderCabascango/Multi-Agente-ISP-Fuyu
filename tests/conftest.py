@@ -94,6 +94,12 @@ def tenant_id() -> int:
 
 
 @pytest.fixture(autouse=True)
+def sin_ffmpeg_por_defecto(monkeypatch):
+    """Los tests de voz no dependen de que la máquina tenga ffmpeg; los de normalización lo simulan o lo exigen."""
+    monkeypatch.setattr("fuyu.orquestador.audio._which", lambda _nombre: None)
+
+
+@pytest.fixture(autouse=True)
 def limpiar():
     yield
     with get_engine().begin() as conn:
@@ -106,7 +112,7 @@ def limpiar():
         conn.execute(text("UPDATE claves_api SET revocada = NULL"))
         conn.execute(
             text("UPDATE tenants SET activo = true, agentes = '{ventas}', nombre = 'Fuyu', ics_token = :ics, zona_horaria = 'America/Guayaquil', pais = 'EC', "
-                 "whatsapp_phone_number_id = :wa, whatsapp_token_cifrado = NULL, cuentas_pago = '[]'::jsonb, erp_webhook_secreto_cifrado = NULL, limite_tokens_mes = NULL, politica_privacidad_url = NULL, traspaso_webhook_url = NULL WHERE slug = 'fuyu'"),
+                 "whatsapp_phone_number_id = :wa, whatsapp_token_cifrado = NULL, cuentas_pago = '[]'::jsonb, erp_webhook_secreto_cifrado = NULL, limite_tokens_mes = NULL, plantilla_pago_aprobado = NULL, plantilla_pago_rechazado = NULL, plantilla_idioma = 'es', politica_privacidad_url = NULL, traspaso_webhook_url = NULL WHERE slug = 'fuyu'"),
             {"ics": TOKEN_ICS_FUYU, "wa": WHATSAPP_NUMERO_FUYU},
         )
 

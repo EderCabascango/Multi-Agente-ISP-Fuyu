@@ -65,6 +65,11 @@ class TenantUpdate(BaseModel):
     erp_clave: str | None = Field(default=None, min_length=8, description="Se guarda cifrada y no se vuelve a mostrar")
     erp_webhook_secreto: str | None = Field(default=None, min_length=16, description="Firma de los eventos del ERP; se guarda cifrado")
     cuentas_pago: list[CuentaPago] | None = None
+    plantilla_pago_aprobado: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,100}$",
+                                                description="Nombre de la plantilla aprobada en Meta; {{1}} = monto")
+    plantilla_pago_rechazado: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,100}$",
+                                                 description="Nombre de la plantilla aprobada en Meta; {{1}} = motivo")
+    plantilla_idioma: str | None = Field(default=None, pattern=r"^[a-z]{2}(_[A-Z]{2})?$", description="p. ej. es o es_EC")
     zona_horaria: ZonaHoraria | None = Field(default=None, description="Nombre IANA, p. ej. America/Guayaquil")
     pais: str | None = Field(default=None, pattern=r"^[A-Z]{2}$", description="ISO 3166-1 alfa-2, p. ej. EC")
     limite_tokens_mes: int | None = Field(default=None, ge=0, description="Tope mensual de tokens del LLM; null = sin límite")
@@ -90,6 +95,9 @@ class TenantOut(BaseModel):
     cuentas_pago: list[CuentaPago]
     zona_horaria: str
     pais: str
+    plantilla_pago_aprobado: str | None
+    plantilla_pago_rechazado: str | None
+    plantilla_idioma: str
     limite_tokens_mes: int | None
     politica_privacidad_url: str | None
     traspaso_webhook_url: str | None

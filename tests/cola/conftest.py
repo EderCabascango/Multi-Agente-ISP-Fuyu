@@ -13,7 +13,8 @@ def redis_falso():
 
 @pytest.fixture
 def cola(redis_falso):
-    return ColaRedis(redis_falso, particiones=4, max_intentos=3)
+    """Sin espera entre intentos: un fallo vence enseguida (las pruebas del retroceso usan su propio reloj)."""
+    return ColaRedis(redis_falso, particiones=4, max_intentos=3, retroceso=0)
 
 
 @pytest.fixture
