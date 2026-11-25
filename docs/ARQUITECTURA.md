@@ -196,7 +196,7 @@ prospecto → `crear_prospecto` → horarios (`consultar_horarios_instalacion`, 
 - **Guardas de la plataforma:** un plan de empresa no se cierra solo (`requiere_humano`) y un plan inexistente o descontinuado se
   rechaza (`plan_no_vigente`); el agente nunca vende lo que el ERP no lista.
 - **Seguimiento automático** (`agentes/ventas/seguimiento.py`, lo ejecuta `fuyu.tareas`): al prospecto con `agente_activo=ventas`, sin
-  orden, que escribió hace entre 2 y 23 h, se le escribe **una sola vez** y solo entre 08:00 y 20:00 hora local (dentro de la ventana de 24 h).
+  orden, que escribió hace entre 1 y 20 h (dentro de la ventana gratuita de 24 h de WhatsApp), se le escribe **una sola vez** y solo entre 08:30 y 19:30 en la hora local **del ISP**.
 - La foto de la planilla de servicios todavía no se lee: el agente avisa que la revisará el técnico.
 
 ## Operación, costos y cumplimiento (P10, hecho)
@@ -215,11 +215,18 @@ prospecto → `crear_prospecto` → horarios (`consultar_horarios_instalacion`, 
 - **Traspasos:** además de la bandeja, `traspaso_webhook_url` recibe un POST firmado (HMAC con el secreto del ISP) cuando entra uno.
 - **Despliegue:** `Dockerfile`, `docker-compose.prod.yml`, `/ready`; ver `DESPLIEGUE.md`.
 
+## Endurecimiento — lote 1 (zona horaria y tareas)
+
+- `tenants.zona_horaria` (IANA, por defecto `America/Guayaquil`, validada en la API) y `tenants.pais` (ISO, `EC`). El «hoy» con que se valida la fecha
+  de un comprobante es el día **del ISP**: a las 21:00 en Ecuador ya es el día siguiente en UTC y compararlo contra UTC fallaría en ambos sentidos.
+- `fuyu.tareas`: cada tarea corre bajo su propio `pg_try_advisory_lock(hashtext('fuyu_tarea_<nombre>'))` en una conexión propia; si otra
+  instancia ya la corre, se omite (`None` en el resultado) y las demás siguen; el candado se libera aunque la tarea falle o el proceso muera.
+
 ## Deuda conocida
 
 | Tema | Situación | Se resuelve en |
 |---|---|---|
-| Zona horaria, país y duración de cita | Siguen siendo globales (`TZ_NEGOCIO`, `PAIS_TELEFONO`, `DURACION_CITA_MIN`); deben ser por tenant | P0b (antes del primer ISP fuera de Ecuador) |
+| País y duración de cita por tenant | `tenants.zona_horaria` y `tenants.pais` existen y gobiernan «hoy» de los comprobantes y el horario de los seguimientos. Siguen globales: `PAIS_TELEFONO` (normalización de teléfonos), `DURACION_CITA_MIN` y el calendario/iCal del tenant Fuyu (`TZ_NEGOCIO`) | antes del primer ISP fuera de Ecuador |
 | Búsqueda vectorial con filtro | El índice HNSW filtra por ISP después de buscar; con muchos ISPs y documentos puede devolver menos de `k` resultados (pgvector ≥0.8 tiene escaneo iterativo, aún sin activar) | P10 |
 | Filtro por tenant manual | Cada consulta debe incluir `tenant_id`; la defensa es el test de aislamiento. Evaluar Row Level Security en Postgres | P10 |
 | Calendario dentro de `agentes/ventas` | Lo necesitarán ventas (instalaciones) y soporte (visitas); se extrae cuando el segundo agente lo use | P7/P9 |

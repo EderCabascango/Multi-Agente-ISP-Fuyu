@@ -99,6 +99,7 @@ def test_se_le_escribe_una_sola_vez(db, prospecto):
     {"modo": "humano"},  # lo atiende una persona
     {"agente_activo": "soporte"},  # no era una venta
     {"ultimo_mensaje_entrante": AHORA - timedelta(minutes=30)},  # todavía está conversando
+    {"ultimo_mensaje_entrante": AHORA - timedelta(hours=21)},  # muy cerca del cierre de la ventana de 24 h de WhatsApp
     {"ultimo_mensaje_entrante": AHORA - timedelta(hours=25)},  # fuera de la ventana de WhatsApp
     {"seguimiento_en": AHORA - timedelta(hours=1)},  # ya se le escribió
 ])
@@ -121,3 +122,37 @@ def test_isp_sin_ventas_o_inactivo_no_recibe_seguimientos(db, prospecto, tenant)
     tenant.agentes = ["pagos"]
     db.commit()
     assert correr(db)[0] == 0
+
+
+# ---------- Horario y ventana (LOTE 1 del endurecimiento) ----------
+
+@pytest.mark.parametrize("hace,esperado", [
+    (timedelta(minutes=59), 0), (timedelta(hours=1, minutes=1), 1),
+    (timedelta(hours=19, minutes=59), 1), (timedelta(hours=20, minutes=1), 0),
+])
+def test_solo_entre_1_y_20_horas_despues_del_ultimo_mensaje(db, prospecto, hace, esperado):
+    prospecto.ultimo_mensaje_entrante = AHORA - hace
+    db.commit()
+    assert correr(db)[0] == esperado
+
+
+@pytest.mark.parametrize("utc,esperado", [
+    (datetime(2026, 11, 11, 13, 29, tzinfo=timezone.utc), 0),  # 08:29 en Ecuador
+    (datetime(2026, 11, 11, 13, 30, tzinfo=timezone.utc), 1),  # 08:30
+    (datetime(2026, 11, 12, 0, 30, tzinfo=timezone.utc), 1),  # 19:30 (ya es el día siguiente en UTC)
+    (datetime(2026, 11, 12, 0, 31, tzinfo=timezone.utc), 0),  # 19:31
+])
+def test_horario_comercial_08_30_a_19_30_hora_del_isp(db, prospecto, utc, esperado):
+    prospecto.ultimo_mensaje_entrante = utc - timedelta(hours=5)
+    db.commit()
+    assert correr(db, utc)[0] == esperado
+
+
+def test_cada_isp_se_mide_con_su_propio_reloj(db, prospecto, tenant):  # noqa: F811
+    """15:00 UTC son las 10:00 en Ecuador (dentro del horario) pero las 00:00 en Tokio (fuera)."""
+    tenant.zona_horaria = "Asia/Tokyo"
+    db.commit()
+    assert correr(db)[0] == 0
+    tenant.zona_horaria = "America/Guayaquil"
+    db.commit()
+    assert correr(db)[0] == 1

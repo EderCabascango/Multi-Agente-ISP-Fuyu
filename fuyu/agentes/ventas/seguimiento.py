@@ -1,11 +1,11 @@
 """Seguimiento automático: si un prospecto dejó la venta a medias, se le escribe una sola vez para retomarla.
 
-Solo dentro de la ventana de 24 h de WhatsApp (después haría falta una plantilla aprobada por Meta) y de día.
+Solo si el cliente escribió hace entre 1 y 20 h (dentro de la ventana gratuita de 24 h de WhatsApp; después haría falta una
+plantilla aprobada por Meta) y dentro del horario comercial del ISP (08:30 a 19:30, su hora local).
 """
 
 import logging
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import datetime, time, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,14 +13,13 @@ from sqlalchemy.orm import Session
 from fuyu.canales.whatsapp.cliente import ErrorWhatsApp, FabricaClientes
 from fuyu.canales.whatsapp.mensajes import Texto
 from fuyu.canales.whatsapp.procesador import registrar_saliente
-from fuyu.nucleo.config import get_settings
 from fuyu.nucleo.modelos import Contacto, Tenant
 
 log = logging.getLogger(__name__)
 
-ESPERA_MINIMA = timedelta(hours=2)  # antes de eso, probablemente sigue pensándolo
-VENTANA = timedelta(hours=23)  # la de WhatsApp es de 24 h; con un margen
-HORA_INICIO, HORA_FIN = 8, 20  # hora local del negocio
+ESPERA_MINIMA = timedelta(hours=1)  # antes de eso, probablemente sigue pensándolo
+VENTANA = timedelta(hours=20)  # la ventana gratuita de WhatsApp es de 24 h: se deja margen para no cruzarla enviando
+INICIO, FIN = time(8, 30), time(19, 30)  # horario comercial en la hora local DEL ISP
 
 MENSAJE = ("Hola, mi estimado/a 😊 Quedé pendiente de ayudarle con su instalación de internet. "
            "¿Desea que continuemos? Si tiene alguna duda sobre los planes, con gusto le ayudo.")
@@ -37,12 +36,15 @@ def pendientes(db: Session, ahora: datetime) -> list[tuple[Contacto, Tenant]]:
         )).all())
 
 
+def en_horario_comercial(tenant: Tenant, ahora: datetime) -> bool:
+    return INICIO <= ahora.astimezone(tenant.zona).time() <= FIN
+
+
 def enviar_seguimientos(db: Session, ahora: datetime, fabrica: FabricaClientes) -> int:
-    local = ahora.astimezone(ZoneInfo(get_settings().tz_negocio))
-    if not HORA_INICIO <= local.hour < HORA_FIN:
-        return 0
     enviados = 0
     for contacto, tenant in pendientes(db, ahora):
+        if not en_horario_comercial(tenant, ahora):  # cada ISP con su reloj: 10:00 en Quito no es 10:00 en otra zona
+            continue
         saliente, wamid, error = Texto(texto=MENSAJE), None, None
         try:
             wamid = fabrica(tenant).enviar(contacto.telefono, saliente)

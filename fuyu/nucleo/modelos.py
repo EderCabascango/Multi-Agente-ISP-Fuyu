@@ -1,11 +1,13 @@
 """Tablas de la plataforma: tenants (cada ISP), sus claves de API y sus contactos."""
 
 from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import ARRAY, BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from fuyu.nucleo.config import get_settings
 from fuyu.nucleo.db import Base, PorTenant
 
 MODOS = ("bot", "humano")
@@ -29,6 +31,9 @@ class Tenant(Base):
     erp_clave_cifrada: Mapped[str | None] = mapped_column(Text)
     # Secreto compartido con el ERP para firmar los eventos que nos envía (HMAC-SHA256), cifrado.
     erp_webhook_secreto_cifrado: Mapped[str | None] = mapped_column(Text)
+    # Dónde está el ISP: define "hoy" y el horario comercial de sus clientes (comprobantes, seguimientos).
+    zona_horaria: Mapped[str] = mapped_column(String(64), default="America/Guayaquil", server_default="America/Guayaquil")
+    pais: Mapped[str] = mapped_column(String(2), default="EC", server_default="EC")  # ISO 3166-1 alfa-2
     # Cuántos tokens del LLM puede gastar el ISP por mes (None = sin límite). Al agotarse, las conversaciones pasan a una persona.
     limite_tokens_mes: Mapped[int | None] = mapped_column(BigInteger)
     politica_privacidad_url: Mapped[str | None] = mapped_column(String(300))  # se cita en el aviso del primer mensaje
@@ -40,6 +45,14 @@ class Tenant(Base):
     actualizado: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+    @property
+    def zona(self) -> ZoneInfo:
+        """Zona horaria del ISP. Si alguien guardó una inválida (no pasa por la API) cae a la del negocio, no revienta."""
+        try:
+            return ZoneInfo(self.zona_horaria)
+        except (ZoneInfoNotFoundError, ValueError):
+            return ZoneInfo(get_settings().tz_negocio)
 
     @property
     def erp_configurado(self) -> bool:

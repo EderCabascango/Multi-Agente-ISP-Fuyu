@@ -105,7 +105,7 @@ def limpiar():
         conn.execute(text("DELETE FROM claves_api WHERE hash <> :h"), {"h": hash_clave(CLAVE_FUYU)})
         conn.execute(text("UPDATE claves_api SET revocada = NULL"))
         conn.execute(
-            text("UPDATE tenants SET activo = true, agentes = '{ventas}', nombre = 'Fuyu', ics_token = :ics, "
+            text("UPDATE tenants SET activo = true, agentes = '{ventas}', nombre = 'Fuyu', ics_token = :ics, zona_horaria = 'America/Guayaquil', pais = 'EC', "
                  "whatsapp_phone_number_id = :wa, whatsapp_token_cifrado = NULL, cuentas_pago = '[]'::jsonb, erp_webhook_secreto_cifrado = NULL, limite_tokens_mes = NULL, politica_privacidad_url = NULL, traspaso_webhook_url = NULL WHERE slug = 'fuyu'"),
             {"ics": TOKEN_ICS_FUYU, "wa": WHATSAPP_NUMERO_FUYU},
         )

@@ -16,8 +16,12 @@ from fuyu.nucleo.config import get_settings
 from fuyu.nucleo.db import get_engine
 from fuyu.nucleo.modelos import Contacto
 from tests.conftest import AHORA, tenant_id
+from tests.gateway.conftest import tenant  # noqa: F401  (fixture)
 from tests.operacion.conftest import MARIA, operar  # noqa: F401  (fixtures)
 from tests.orquestador.fake import ModeloFalso, clasif, dice, llama
+
+
+MEDIODIA = AHORA + timedelta(hours=4)  # 12:00 en Ecuador: dentro del horario comercial del seguimiento
 
 
 @pytest.fixture
@@ -66,14 +70,52 @@ def test_una_tarea_que_falla_no_impide_las_demas(db, monkeypatch):
     assert hecho["seguimientos"] == -1 and hecho["mensajes_borrados"] == 0
 
 
-def test_dos_instancias_no_corren_las_tareas_a_la_vez(db):
-    with get_engine().connect() as otra:
-        assert otra.scalar(text("SELECT pg_try_advisory_lock(:k)"), {"k": tareas.CANDADO})  # otra instancia ocupada
-        try:
-            assert tareas.ejecutar(db, AHORA, fabrica=lambda _t: ClienteSimulado()) is None
-        finally:
-            otra.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": tareas.CANDADO})
-    assert tareas.ejecutar(db, AHORA, fabrica=lambda _t: ClienteSimulado()) is not None
+def _ocupar(nombre):
+    """Simula a otra instancia que ya está corriendo esa tarea (candado de Postgres en su propia conexión)."""
+    cn = get_engine().connect()
+    assert cn.scalar(text("SELECT pg_try_advisory_lock(hashtext('fuyu_tarea_' || :n))"), {"n": nombre})
+    return cn
+
+
+def test_dos_instancias_no_corren_la_misma_tarea_a_la_vez(db):
+    otra = _ocupar("seguimientos")
+    try:
+        hecho = tareas.ejecutar(db, AHORA, fabrica=lambda _t: ClienteSimulado())
+    finally:
+        otra.execute(text("SELECT pg_advisory_unlock(hashtext('fuyu_tarea_seguimientos'))"))
+        otra.close()
+    assert hecho["seguimientos"] is None  # la saltó: ya la corría otra instancia
+    assert hecho["mensajes_borrados"] == 0  # pero las demás tareas sí corrieron
+    assert tareas.ejecutar(db, AHORA, fabrica=lambda _t: ClienteSimulado())["seguimientos"] == 0  # libre otra vez
+
+
+def test_el_candado_es_por_tarea_y_se_libera_si_la_tarea_falla(db, monkeypatch):
+    def rota(*a, **k):
+        raise RuntimeError("falló")
+
+    monkeypatch.setattr(tareas, "enviar_seguimientos", rota)
+    assert tareas.ejecutar(db, AHORA, fabrica=lambda _t: ClienteSimulado())["seguimientos"] == -1
+    otra = _ocupar("seguimientos")  # si el candado hubiera quedado tomado, esto fallaría
+    otra.execute(text("SELECT pg_advisory_unlock(hashtext('fuyu_tarea_seguimientos'))"))
+    otra.close()
+
+
+def test_los_seguimientos_no_se_duplican_aunque_dos_corridas_se_solapen(db, tenant):
+    tenant.agentes = ["ventas"]
+    c = Contacto(tenant_id=tenant.id, telefono="593987654321", agente_activo="ventas",
+                 ultimo_mensaje_entrante=MEDIODIA - timedelta(hours=5))
+    db.add(c)
+    db.commit()
+    wa = ClienteSimulado()
+    otra = _ocupar("seguimientos")  # una segunda corrida simultánea no puede entrar
+    try:
+        assert tareas.ejecutar(db, MEDIODIA, fabrica=lambda _t: wa)["seguimientos"] is None
+    finally:
+        otra.execute(text("SELECT pg_advisory_unlock(hashtext('fuyu_tarea_seguimientos'))"))
+        otra.close()
+    assert tareas.ejecutar(db, MEDIODIA, fabrica=lambda _t: wa)["seguimientos"] == 1
+    assert tareas.ejecutar(db, MEDIODIA, fabrica=lambda _t: wa)["seguimientos"] == 0
+    assert len(wa.enviados) == 1
 
 
 # ---------- Métricas ----------

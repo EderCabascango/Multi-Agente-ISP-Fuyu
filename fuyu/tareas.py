@@ -25,7 +25,6 @@ from fuyu.nucleo.config import Settings, get_settings
 from fuyu.nucleo.db import get_sessionmaker
 
 log = logging.getLogger(__name__)
-CANDADO = 7_000_001  # pg_advisory_lock: dos instancias a la vez no duplican seguimientos
 
 
 def purgar_mensajes(db: Session, ahora: datetime, dias: int) -> int:
@@ -43,32 +42,41 @@ def vaciar_argumentos(db: Session, ahora: datetime, dias: int) -> int:
     return n
 
 
-def ejecutar(db: Session, ahora: datetime, fabrica: FabricaClientes = cliente_de_tenant,
-             settings: Settings | None = None) -> dict[str, int] | None:
-    """Corre todas las tareas. Devuelve lo hecho, o None si otra instancia ya las está corriendo."""
-    s = settings or get_settings()
-    # El candado de Postgres vive en una conexión propia: las tareas hacen commit y la sesión cambia de conexión.
+def _con_candado(db: Session, nombre: str, tarea):
+    """Corre `tarea` solo si ninguna otra instancia está corriendo la MISMA tarea; devuelve None si la saltó.
+
+    El candado es de sesión de Postgres, `pg_try_advisory_lock(hashtext('fuyu_tarea_<nombre>'))`, y vive en una conexión
+    propia (las tareas hacen commit y la sesión cambia de conexión). Si el proceso muere, Postgres lo libera solo."""
+    clave = {"n": nombre}
     with db.get_bind().connect() as candado:
-        if not candado.scalar(text("SELECT pg_try_advisory_lock(:k)"), {"k": CANDADO}):
+        if not candado.scalar(text("SELECT pg_try_advisory_lock(hashtext('fuyu_tarea_' || :n))"), clave):
+            log.info("La tarea %s ya está corriendo en otra instancia: se omite", nombre)
             return None
         try:
-            tareas = {
-                "seguimientos": lambda: enviar_seguimientos(db, ahora, fabrica),
-                "imagenes_purgadas": lambda: purgar_imagenes_vencidas(db, ahora),
-                "mensajes_borrados": lambda: purgar_mensajes(db, ahora, s.retencion_mensajes_dias),
-                "argumentos_vaciados": lambda: vaciar_argumentos(db, ahora, s.retencion_argumentos_dias),
-            }
-            hecho = {}
-            for nombre, tarea in tareas.items():
-                try:  # una tarea que falla no impide las demás
-                    hecho[nombre] = tarea()
-                except Exception:
-                    db.rollback()
-                    log.exception("Falló la tarea %s", nombre)
-                    hecho[nombre] = -1
-            return hecho
+            return tarea()
         finally:
-            candado.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": CANDADO})
+            candado.execute(text("SELECT pg_advisory_unlock(hashtext('fuyu_tarea_' || :n))"), clave)
+
+
+def ejecutar(db: Session, ahora: datetime, fabrica: FabricaClientes = cliente_de_tenant,
+             settings: Settings | None = None) -> dict[str, int | None]:
+    """Corre todas las tareas, cada una con su candado. -1 = falló; None = otra instancia la estaba corriendo."""
+    s = settings or get_settings()
+    tareas = {
+        "seguimientos": lambda: enviar_seguimientos(db, ahora, fabrica),
+        "imagenes_purgadas": lambda: purgar_imagenes_vencidas(db, ahora),
+        "mensajes_borrados": lambda: purgar_mensajes(db, ahora, s.retencion_mensajes_dias),
+        "argumentos_vaciados": lambda: vaciar_argumentos(db, ahora, s.retencion_argumentos_dias),
+    }
+    hecho: dict[str, int | None] = {}
+    for nombre, tarea in tareas.items():
+        try:  # una tarea que falla no impide las demás
+            hecho[nombre] = _con_candado(db, nombre, tarea)
+        except Exception:
+            db.rollback()
+            log.exception("Falló la tarea %s", nombre)
+            hecho[nombre] = -1
+    return hecho
 
 
 def main() -> None:

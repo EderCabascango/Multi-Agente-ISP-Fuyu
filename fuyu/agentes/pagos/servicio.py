@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Literal
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -72,7 +71,7 @@ def procesar_imagen(
         if len(clientes) != 1:
             return ResultadoImagen("traspaso", motivo=f"{SIN_CLIENTE} o hay varios con él; envió un comprobante")
         cliente_id = clientes[0].id
-        hoy = mensaje.recibido.astimezone(ZoneInfo(settings.tz_negocio)).date()
+        hoy = mensaje.recibido.astimezone(tenant.zona).date()  # el día del ISP, no el de UTC
         v = cmp.validar(db, tenant, contacto, erp, cliente_id=cliente_id, ext=ext, hash_img=hash_img, hoy=hoy,
                         antiguedad_max_dias=settings.comprobante_antiguedad_max_dias)
     except ErpError as e:

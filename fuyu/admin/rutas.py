@@ -2,6 +2,7 @@
 
 import secrets
 from datetime import datetime
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -37,6 +38,17 @@ class TenantIn(BaseModel):
     agentes: Agentes = []
 
 
+def _zona_valida(z: str) -> str:
+    try:
+        ZoneInfo(z)
+    except (ZoneInfoNotFoundError, ValueError) as e:
+        raise ValueError(f"Zona horaria desconocida: {z!r} (use nombres IANA como America/Guayaquil)") from e
+    return z
+
+
+ZonaHoraria = Annotated[str, AfterValidator(_zona_valida)]
+
+
 class CuentaPago(BaseModel):
     banco: str = Field(min_length=2, max_length=60)
     cuenta: str = Field(min_length=4, max_length=40, description="Número de cuenta; se compara por sus últimos dígitos")
@@ -53,6 +65,8 @@ class TenantUpdate(BaseModel):
     erp_clave: str | None = Field(default=None, min_length=8, description="Se guarda cifrada y no se vuelve a mostrar")
     erp_webhook_secreto: str | None = Field(default=None, min_length=16, description="Firma de los eventos del ERP; se guarda cifrado")
     cuentas_pago: list[CuentaPago] | None = None
+    zona_horaria: ZonaHoraria | None = Field(default=None, description="Nombre IANA, p. ej. America/Guayaquil")
+    pais: str | None = Field(default=None, pattern=r"^[A-Z]{2}$", description="ISO 3166-1 alfa-2, p. ej. EC")
     limite_tokens_mes: int | None = Field(default=None, ge=0, description="Tope mensual de tokens del LLM; null = sin límite")
     politica_privacidad_url: str | None = Field(default=None, pattern=r"^https://\S+$", max_length=300)
     traspaso_webhook_url: str | None = Field(default=None, pattern=r"^https?://\S+$", max_length=300,
@@ -74,6 +88,8 @@ class TenantOut(BaseModel):
     erp_configurado: bool
     erp_webhook_configurado: bool
     cuentas_pago: list[CuentaPago]
+    zona_horaria: str
+    pais: str
     limite_tokens_mes: int | None
     politica_privacidad_url: str | None
     traspaso_webhook_url: str | None
