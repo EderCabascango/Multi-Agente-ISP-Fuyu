@@ -45,6 +45,14 @@ class ModeloLLM(Protocol):
         json_estricto: bool = False,
     ) -> RespuestaLLM: ...
 
+    def transcribir(self, contenido: bytes, mime: str) -> str:
+        """Nota de voz a texto (español)."""
+        ...
+
+
+_EXTENSION = {"audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/aac": "m4a", "audio/webm": "webm",
+              "audio/wav": "wav"}
+
 
 def mensaje_con_imagen(texto: str, contenido: bytes, mime: str) -> dict[str, Any]:
     """Un turno de usuario con texto e imagen (visión), en el formato de chat de OpenAI."""
@@ -78,6 +86,13 @@ class ModeloOpenAI:
                 api_key=settings.openai_api_key, base_url=settings.openai_base_url or None,
                 timeout=settings.llm_timeout_s, max_retries=2)
         self._modelos = {"pequeno": settings.llm_modelo_pequeno, "grande": settings.llm_modelo_grande}
+        self._modelo_transcripcion = settings.llm_modelo_transcripcion
+
+    def transcribir(self, contenido: bytes, mime: str) -> str:
+        base = mime.split(";")[0].strip().lower()  # "audio/ogg; codecs=opus" -> "audio/ogg"
+        r = self._cliente.audio.transcriptions.create(
+            model=self._modelo_transcripcion, file=(f"audio.{_EXTENSION.get(base, 'ogg')}", contenido, base), language="es")
+        return r.text
 
     def completar(self, *, tamano, mensajes, herramientas=None, json_estricto=False) -> RespuestaLLM:
         args: dict[str, Any] = {"model": self._modelos[tamano], "messages": mensajes}

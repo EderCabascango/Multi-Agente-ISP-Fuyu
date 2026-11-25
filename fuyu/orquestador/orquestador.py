@@ -2,12 +2,14 @@
 
 import logging
 
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from fuyu.agentes.base import SOLO_TEXTO
 from fuyu.agentes.pagos import servicio as pagos
-from fuyu.canales.whatsapp.cliente import FabricaClientes, cliente_de_tenant
+from fuyu.canales.whatsapp.cliente import ErrorWhatsApp, FabricaClientes, cliente_de_tenant
 from fuyu.canales.whatsapp.mensajes import MensajeEntrante, Saliente, Texto
+from fuyu.canales.whatsapp.modelos import Mensaje
 from fuyu.erp.cliente import FabricaErp, erp_de_tenant
 from fuyu.nucleo.config import Settings, get_settings
 from fuyu.nucleo.modelos import Contacto, Tenant
@@ -18,6 +20,9 @@ from fuyu.orquestador.llm import ModeloLLM
 
 log = logging.getLogger(__name__)
 
+AUDIO_NO_DESCARGADO = "No pude abrir su nota de voz, mi estimado/a. ¿Podría enviarla de nuevo o escribirme su consulta? 🙏"
+AUDIO_LARGO = "Su nota de voz es muy larga para mí, mi estimado/a. ¿Me resume su consulta por escrito o en un audio más corto? 🙏"
+AUDIO_NO_ENTENDIDO = "No logré entender su audio, mi estimado/a. ¿Me lo podría escribir, por favor? 🙏"
 ERROR_TECNICO = ("Disculpe, mi estimado/a, tengo un inconveniente técnico en este momento. Una persona de nuestro "
                  "equipo le atenderá por este chat. 🙏")
 
@@ -36,15 +41,15 @@ class Orquestador:
         if contacto.modo == "humano":
             return []  # una persona atiende este chat: el bot calla hasta que lo liberen
         es_comprobante = mensaje.tipo == "image" and "pagos" in tenant.agentes
-        if mensaje.texto is None and not es_comprobante:
-            return [Texto(texto=SOLO_TEXTO)]  # la voz llega en P5
+        es_voz = mensaje.tipo == "audio" and mensaje.media_id is not None
+        if mensaje.texto is None and not (es_comprobante or es_voz):
+            return [Texto(texto=SOLO_TEXTO)]  # stickers, videos, documentos...
 
         conversacion = f"{tenant.slug}-{contacto.id}-{mensaje.recibido:%Y%m%d}"
         with trazas.traza(tenant_slug=tenant.slug, contacto_id=contacto.id, conversacion=conversacion,
                           entrada=mensaje.texto or f"[{mensaje.tipo}]") as registrar:
             try:
-                final = (self._correr_imagen(db, tenant, contacto, mensaje, conversacion) if es_comprobante
-                         else self._correr(db, tenant, contacto, mensaje, conversacion))
+                final = self._atender(db, tenant, contacto, mensaje, conversacion, es_comprobante)
             except Exception:
                 log.exception("Falló el orquestador (tenant %s, contacto %s)", tenant.slug, contacto.id)
                 db.rollback()
@@ -61,6 +66,33 @@ class Orquestador:
             registrar({"respuestas": textos, "traspaso": motivo, "agente": final.get("agente"),
                        "intencion": final["clasificacion"].intencion if final.get("clasificacion") else None})
             return [Texto(texto=t) for t in textos]
+
+    def _atender(self, db, tenant, contacto, mensaje, conversacion, es_comprobante: bool) -> dict:
+        if mensaje.tipo == "audio":
+            transcrito = self._transcribir(db, tenant, mensaje)
+            if isinstance(transcrito, str):  # no se pudo: se le pide al cliente que escriba
+                return {"respuesta": transcrito}
+            mensaje = transcrito
+        if es_comprobante:
+            return self._correr_imagen(db, tenant, contacto, mensaje, conversacion)
+        return self._correr(db, tenant, contacto, mensaje, conversacion)
+
+    def _transcribir(self, db: Session, tenant: Tenant, mensaje: MensajeEntrante) -> MensajeEntrante | str:
+        """Nota de voz -> texto, y desde ahí es un mensaje de texto más. El audio no se guarda: solo su transcripción."""
+        try:
+            contenido, mime = self._fabrica_whatsapp(tenant).descargar_media(mensaje.media_id)
+        except ErrorWhatsApp as e:
+            log.warning("No se pudo descargar el audio %s: %s", mensaje.media_id, e)
+            return AUDIO_NO_DESCARGADO
+        if len(contenido) > self._settings.audio_max_bytes:
+            return AUDIO_LARGO
+        texto = (self._llm.transcribir(contenido, mime) or "").strip()
+        if not texto:
+            return AUDIO_NO_ENTENDIDO
+        db.execute(update(Mensaje).where(Mensaje.tenant_id == tenant.id, Mensaje.wa_message_id == mensaje.message_id)
+                   .values(texto=texto, datos={"transcrito": True}))
+        db.commit()
+        return mensaje.model_copy(update={"texto": texto})
 
     def _correr(self, db, tenant, contacto, mensaje, conversacion, forzar_agente: str | None = None) -> dict:
         previo = historial(db, tenant.id, contacto.id, excepto_wamid=mensaje.message_id,

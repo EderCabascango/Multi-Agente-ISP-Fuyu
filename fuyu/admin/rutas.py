@@ -11,6 +11,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from fuyu.agentes import IMPLEMENTADOS
+from fuyu.cola import ColaRedis, get_cola
+from fuyu.cola.mensajes import clave_cliente
 from fuyu.nucleo.db import get_db
 from fuyu.nucleo.modelos import ClaveApi, Tenant
 from fuyu.nucleo.secretos import cifrar
@@ -176,3 +178,24 @@ def revocar_clave(tenant_id: int, clave_id: int, db: Session = Depends(get_db)):
     if c.revocada is None:
         c.revocada = func.now()
         db.commit()
+
+
+# ---------- Cola de mensajes ----------
+
+def _cola(cola: ColaRedis | None = Depends(get_cola)) -> ColaRedis:
+    if cola is None:
+        raise HTTPException(503, "La cola no está configurada (falta REDIS_URL)")
+    return cola
+
+
+@router.get("/cola")
+def estado_cola(cola: ColaRedis = Depends(_cola)):
+    """Mensajes pendientes, en proceso y muertos (agotaron sus intentos y esperan revisión)."""
+    return {**cola.estado(), "ultimos_muertos": [{"intentos": m["intentos"], "error": m.get("error")}
+                                                  for m in cola.muertos(10)]}
+
+
+@router.post("/cola/muertos/reencolar")
+def reencolar_muertos(cola: ColaRedis = Depends(_cola)):
+    """Devuelve los mensajes muertos a la cola, una vez corregida la causa del fallo."""
+    return {"reencolados": cola.reencolar_muertos(clave_cliente)}

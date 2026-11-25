@@ -22,7 +22,7 @@ en el documento técnico [docs/Fuyu_Arquitectura_Agentes_IA_ERP_ISP.pdf](docs/Fu
 | P2 | Tool Gateway: herramientas con permisos por agente y auditoría | ✅ |
 | P3 | Orquestador LangGraph, router de intención, traspaso a humano, Langfuse | ✅ |
 | P4 | A2 · Pagos | ✅ |
-| P5 | Cola (Redis) y mensajes multimodales (voz) | ⏳ |
+| P5 | Cola (Redis) y mensajes multimodales (voz) | ✅ |
 | P6 | Base de conocimiento (pgvector) | ⏳ |
 | P7 | A2 · Soporte N1 y tickets | ⏳ |
 | P8 | A1 · Asistente interno | ⏳ |
@@ -41,6 +41,7 @@ fuyu/
     modulo.py        ModuloAgente (lo que un agente aporta: routers, errores)
     ventas/ pagos/ soporte/ asistente/
   orquestador/       router de intención, grafo LangGraph, traspaso a humano, trazas Langfuse
+  cola/              cola Redis con particiones y worker (python -m fuyu.cola.worker)
   gateway/           Tool Gateway: herramientas con permisos por agente y auditoría
   erp/               contrato (modelos), cliente HTTP y ERP simulado (mock/)
   admin/             operación de la plataforma (superadmin)

@@ -53,7 +53,7 @@ def test_simular_no_existe_en_prod(monkeypatch):
     from fuyu.main import create_app
 
     monkeypatch.setenv("ENTORNO", "prod")
-    for var in ("OPENAI_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY"):
+    for var in ("OPENAI_API_KEY", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY", "REDIS_URL"):
         monkeypatch.setenv(var, "x")
     get_settings.cache_clear()
     try:

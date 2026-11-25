@@ -20,9 +20,19 @@ def llama(nombre: str, argumentos: dict | None = None, id: str = "call-1") -> Re
 
 
 class ModeloFalso:
-    def __init__(self, pequeno: list[RespuestaLLM] | None = None, grande: list[RespuestaLLM] | None = None):
+    def __init__(self, pequeno: list[RespuestaLLM] | None = None, grande: list[RespuestaLLM] | None = None,
+                 transcripciones: list[str | Exception] | None = None):
         self.guion = {"pequeno": list(pequeno or []), "grande": list(grande or [])}
+        self.transcripciones = list(transcripciones or [])
+        self.audios: list[tuple[int, str]] = []  # lo que se pidió transcribir: (bytes, mime)
         self.llamadas: list[dict[str, Any]] = []
+
+    def transcribir(self, contenido: bytes, mime: str) -> str:
+        self.audios.append((len(contenido), mime))
+        t = self.transcripciones.pop(0)
+        if isinstance(t, Exception):
+            raise t
+        return t
 
     def completar(self, *, tamano, mensajes, herramientas=None, json_estricto=False) -> RespuestaLLM:
         self.llamadas.append({"tamano": tamano, "mensajes": [dict(m) for m in mensajes], "herramientas": herramientas})

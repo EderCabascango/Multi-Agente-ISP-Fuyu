@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, func
+from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, String, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -25,4 +25,6 @@ class Mensaje(PorTenant, Base):
     tipo: Mapped[str] = mapped_column(String(20))
     texto: Mapped[str | None] = mapped_column(Text)
     datos: Mapped[dict | None] = mapped_column(JSONB)
+    # Un entrante se marca procesado cuando el agente ya respondió: si el proceso muere antes, el reintento lo retoma.
+    procesado: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -59,6 +59,7 @@ def test_prod_exige_llm_y_langfuse(monkeypatch):
     monkeypatch.setenv("CLAVE_SECRETOS", "x")
     monkeypatch.setenv("OPENAI_API_KEY", "")
     monkeypatch.setenv("LANGFUSE_PUBLIC_KEY", "")
+    monkeypatch.setenv("REDIS_URL", "")
     with pytest.raises(ValidationError) as e:
         Settings()
-    assert "OPENAI_API_KEY" in str(e.value) and "LANGFUSE_PUBLIC_KEY" in str(e.value)
+    assert all(v in str(e.value) for v in ("OPENAI_API_KEY", "LANGFUSE_PUBLIC_KEY", "REDIS_URL"))

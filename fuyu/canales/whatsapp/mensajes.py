@@ -53,6 +53,8 @@ def extraer_mensajes(payload: dict, phone_number_id: str | None = None) -> Itera
                 elif tipo == "button":  # botón de respuesta rápida de una plantilla
                     b = m.get("button") or {}
                     texto, respuesta_id = b.get("text"), b.get("payload")
+                elif tipo == "audio":  # nota de voz
+                    media_id = (m.get("audio") or {}).get("id")
                 elif tipo == "image":
                     img = m.get("image") or {}
                     texto, media_id = img.get("caption"), img.get("id")

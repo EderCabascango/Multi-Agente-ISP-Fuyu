@@ -47,6 +47,14 @@ class Settings(BaseSettings):
     llm_confianza_minima: float = Field(default=0.6, ge=0, le=1)  # por debajo, pasa a un humano
     historial_mensajes: int = Field(default=12, ge=1, le=50)
 
+    llm_modelo_transcripcion: str = "whisper-1"  # notas de voz (en Azure, el nombre del despliegue)
+    audio_max_bytes: int = Field(default=2_000_000, ge=10_000)  # unos minutos de nota de voz; más largo se pide por texto
+
+    # Cola de mensajes (Redis). Sin REDIS_URL el webhook procesa en el mismo proceso (solo desarrollo).
+    redis_url: str = ""
+    cola_particiones: int = Field(default=4, ge=1, le=64)  # un cliente siempre cae en la misma: sus mensajes van en orden
+    cola_max_intentos: int = Field(default=3, ge=1, le=10)
+
     # Comprobantes de pago
     comprobante_antiguedad_max_dias: int = Field(default=30, ge=1)  # una fecha más vieja suma riesgo
     comprobante_retencion_dias: int = Field(default=30, ge=1)  # luego se borra la imagen (se conserva hash y datos)
@@ -75,6 +83,8 @@ class Settings(BaseSettings):
             ]
             if not self.openai_api_key:
                 faltan.append("openai_api_key")
+            if not self.redis_url:
+                faltan.append("redis_url")
             faltan += [n for n in ("langfuse_public_key", "langfuse_secret_key") if not getattr(self, n)]
             if faltan:
                 raise ValueError(f"En prod faltan variables: {', '.join(f.upper() for f in faltan)}")

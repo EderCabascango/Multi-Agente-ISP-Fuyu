@@ -133,6 +133,26 @@ Avisos al cliente por WhatsApp: `pago.aprobado`, `pago.rechazado` (con motivo), 
 El teléfono sale de `GET /clientes/{id}` (agregado al contrato) y solo se avisa a un contacto que ya conversó con el bot en
 ese ISP. Resultado por evento: `notificado`, `sin_ventana`, `sin_contacto`, `sin_aviso` o `error`.
 
+## Cola y voz (P5, hecho)
+
+**Cola** (`fuyu/cola/`). Con `REDIS_URL` el webhook solo valida la firma, encola cada mensaje y responde 200; los workers
+(`python -m fuyu.cola.worker [--particiones 0,1]`) los procesan. Sin `REDIS_URL` (desarrollo) todo sigue en el mismo proceso.
+- **Orden:** el cliente (número de WhatsApp del ISP + teléfono) cae siempre en la misma partición (`COLA_PARTICIONES`) y un solo
+  hilo atiende cada partición: sus mensajes salen en el orden en que llegaron. Más particiones, más clientes en paralelo; para
+  repartir entre procesos se asignan particiones distintas a cada uno.
+- **Confiabilidad:** el mensaje pasa de `cola:p` a `proceso:p` (LMOVE) y solo se borra al confirmarlo. Un worker que muere deja
+  su mensaje en `proceso:p` y el siguiente lo recupera al arrancar. Un fallo lo reencola **al frente** (no rompe el orden) con
+  un contador; tras `COLA_MAX_INTENTOS` va a `muertos` (`GET /admin/cola`, `POST /admin/cola/muertos/reencolar`).
+- **Sin respuestas duplicadas:** `mensajes.procesado` queda en falso hasta que el agente responde. Un reintento de la cola retoma
+  un mensaje guardado pero nunca respondido; un reenvío de Meta de uno ya respondido se ignora como siempre.
+- Si Redis no responde al encolar, el webhook devuelve 503 y Meta reintenta (lo ya encolado se deduplica por `message_id`).
+- En prod `REDIS_URL` es obligatorio. `docker compose up -d redis` levanta uno local (puerto 6380, con persistencia).
+
+**Voz.** Una nota de voz se descarga, se transcribe (`llm_modelo_transcripcion`, español) y desde ahí es un mensaje de texto:
+mismas reglas de traspaso, mismo router y mismos agentes. El audio **no se guarda**: solo la transcripción, que reemplaza el
+texto vacío del mensaje (así entra al historial). Sobre `AUDIO_MAX_BYTES` se pide resumir por escrito; si no se entiende,
+que lo escriba; si el proveedor falla, pasa a una persona.
+
 ## Deuda conocida
 
 | Tema | Situación | Se resuelve en |
