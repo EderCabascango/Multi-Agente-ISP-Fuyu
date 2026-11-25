@@ -2,7 +2,7 @@
 #   docker compose up -d
 services:
   db:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     environment:
       POSTGRES_USER: fuyu
       POSTGRES_PASSWORD: fuyu

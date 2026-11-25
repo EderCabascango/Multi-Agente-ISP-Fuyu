@@ -49,6 +49,10 @@ class ModeloLLM(Protocol):
         """Nota de voz a texto (español)."""
         ...
 
+    def embeber(self, textos: list[str]) -> list[list[float]]:
+        """Un vector por texto (para la base de conocimiento)."""
+        ...
+
 
 _EXTENSION = {"audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/aac": "m4a", "audio/webm": "webm",
               "audio/wav": "wav"}
@@ -87,6 +91,11 @@ class ModeloOpenAI:
                 timeout=settings.llm_timeout_s, max_retries=2)
         self._modelos = {"pequeno": settings.llm_modelo_pequeno, "grande": settings.llm_modelo_grande}
         self._modelo_transcripcion = settings.llm_modelo_transcripcion
+        self._modelo_embeddings = settings.llm_modelo_embeddings
+
+    def embeber(self, textos: list[str]) -> list[list[float]]:
+        r = self._cliente.embeddings.create(model=self._modelo_embeddings, input=textos)
+        return [d.embedding for d in sorted(r.data, key=lambda d: d.index)]
 
     def transcribir(self, contenido: bytes, mime: str) -> str:
         base = mime.split(";")[0].strip().lower()  # "audio/ogg; codecs=opus" -> "audio/ogg"

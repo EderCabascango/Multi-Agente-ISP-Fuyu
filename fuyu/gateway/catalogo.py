@@ -14,6 +14,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
+from fuyu.conocimiento.busqueda import buscar
 from fuyu.erp.cliente import ClienteErp
 from fuyu.erp.contrato import (
     CategoriaTicket,
@@ -23,6 +24,7 @@ from fuyu.erp.contrato import (
     ProspectoIn,
     TicketIn,
 )
+from fuyu.nucleo.config import get_settings
 from fuyu.gateway.herramienta import Entrada, ErrorHerramienta, Herramienta, SinArgumentos
 
 
@@ -126,7 +128,22 @@ class EntradaTicket(Entrada):
     resumen: str = Field(min_length=5, max_length=2000, description="Diagnóstico y pasos ya intentados con el cliente")
 
 
+# Categorías de falla técnica: si el servicio está suspendido por deuda, o hay un incidente masivo en la zona, abrir un
+# ticket sería un error o un duplicado (§4.4 del documento técnico). La plataforma lo impide aunque el modelo insista.
+_TECNICAS = {"sin_servicio", "lentitud", "intermitencia", "wifi", "equipo"}
+
+
 def _crear_ticket(erp: ClienteErp, e: EntradaTicket, ctx) -> Any:
+    if e.categoria in _TECNICAS:
+        servicio = erp.servicio(ctx.cliente_id)
+        if servicio.estado == "suspendido_por_deuda":
+            raise ErrorHerramienta("suspendido_por_deuda", "El servicio está suspendido por deuda: no es una falla técnica. "
+                                   "Explíquele eso al cliente y ofrezca ver su deuda.")
+        if servicio.zona:
+            activos = erp.incidentes(servicio.zona)
+            if activos:
+                raise ErrorHerramienta("incidente_activo", f"Ya hay un incidente en su zona ({activos[0].descripcion}). "
+                                       "Infórmele al cliente y no abra un ticket duplicado.")
     ticket = TicketIn(cliente_id=ctx.cliente_id, origen="whatsapp", **e.model_dump())
     return _dump(erp.crear_ticket(ticket, clave_idempotencia=ctx.clave_idempotencia))
 
@@ -194,6 +211,24 @@ def _crear_orden(erp: ClienteErp, e: EntradaOrden, ctx) -> Any:
     return _dump(erp.crear_orden(orden, clave_idempotencia=ctx.clave_idempotencia))
 
 
+# ---------- Base de conocimiento ----------
+
+class EntradaConsulta(Entrada):
+    consulta: str = Field(min_length=3, max_length=300, description="Qué se quiere saber, en lenguaje natural")
+
+
+def _buscar_conocimiento(_, e: EntradaConsulta, ctx) -> dict:
+    """Políticas, planes, promociones y procedimientos del ISP. Nunca para saldos ni estados (eso va por el ERP)."""
+    if ctx.embeber is None:
+        raise ErrorHerramienta("conocimiento_no_disponible", "La base de conocimiento no está disponible ahora")
+    pasajes = buscar(ctx.db, ctx.tenant.id, e.consulta, ctx.embeber, umbral=get_settings().conocimiento_umbral)
+    if not pasajes:
+        return {"encontrado": False,
+                "nota": "No hay información sobre eso en los documentos del ISP. No lo inventes: dilo y ofrece una persona."}
+    ctx.fuentes += [{"tipo": "documento", "cita": p.cita()} for p in pasajes]
+    return {"encontrado": True, "pasajes": [{"fuente": p.cita(), "texto": p.texto} for p in pasajes]}
+
+
 def _h(nombre, descripcion, entrada, agentes, ejecutar, **kw) -> Herramienta:
     return Herramienta(nombre, descripcion, entrada, frozenset(agentes), ejecutar, **kw)
 
@@ -230,6 +265,11 @@ CATALOGO: dict[str, Herramienta] = {
         _h("consultar_ticket",
            "Estado de un ticket del cliente identificado.",
            EntradaVerTicket, ["soporte"], _ver_ticket, requiere_cliente=True),
+        _h("buscar_conocimiento",
+           "Busca en los documentos del ISP (políticas de cortes y cobranza, planes y promociones vigentes, guías técnicas). "
+           "Úsala para textos y procedimientos; para saldos, facturas o estado del servicio usa las herramientas del ERP. "
+           "Cita la fuente que devuelve.",
+           EntradaConsulta, ["soporte", "ventas", "pagos", "asistente"], _buscar_conocimiento, usa_erp=False),
         _h("listar_planes",
            "Planes de internet vigentes con velocidad y precio mensual.",
            SinArgumentos, ["ventas"], _planes),

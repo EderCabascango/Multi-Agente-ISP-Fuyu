@@ -5,7 +5,7 @@ import json
 import logging
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import ValidationError
@@ -46,12 +46,16 @@ class Contexto:
     # Comprobante leído y validado por la plataforma (PagoIn sin cliente_id), a la espera de que el cliente confirme.
     pago_pendiente: dict[str, Any] | None = None
     al_registrar: Callable[[int], None] | None = None  # recibe el id del pago creado en el ERP
+    db: Session | None = None  # lo fija el gateway
+    embeber: Callable[[list[str]], list[list[float]]] | None = None  # embeddings, para la base de conocimiento
+    fuentes: list[dict[str, Any]] = field(default_factory=list)  # de dónde salió lo que se respondió (citas)
 
 
 class ToolGateway:
     def __init__(self, db: Session, contexto: Contexto, fabrica_erp: FabricaErp = erp_de_tenant):
         self._db = db
         self.contexto = contexto
+        contexto.db = db
         self._fabrica_erp = fabrica_erp
 
     # ---- Lo que ve el modelo ----
@@ -92,7 +96,7 @@ class ToolGateway:
         if herramienta.requiere_cliente and ctx.cliente_id is None:
             return _falla("cliente_no_identificado", "Primero identifique al cliente con identificar_cliente"), "error"
         try:
-            erp = self._fabrica_erp(ctx.tenant)
+            erp = self._fabrica_erp(ctx.tenant) if herramienta.usa_erp else None
         except ErpNoConfigurado:
             return _falla("erp_no_configurado", "El ERP de este ISP no está configurado"), "error"
 
@@ -110,8 +114,12 @@ class ToolGateway:
             return _falla("erp_no_disponible", "No se pudo consultar el ERP en este momento"), "error"
         except (ErpNoDisponible, ErpError):
             return _falla("erp_no_disponible", "No se pudo consultar el ERP en este momento"), "error"
+        except Exception:
+            log.exception("La herramienta %s falló (tenant %s)", nombre, ctx.tenant.slug)
+            self._db.rollback()
+            return _falla("error_interno", "La herramienta falló; no se pudo completar"), "error"
 
-        if herramienta.escribe:
+        if herramienta.escribe and erp is not None:
             self._auditar_en_erp(erp, herramienta, datos)
         return Resultado(ok=True, datos=datos), "ok"
 

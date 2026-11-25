@@ -8,6 +8,7 @@ from fuyu.agentes.modulo import ModuloAgente
 IMPLEMENTADOS = {
     "ventas": "fuyu.agentes.ventas",
     "pagos": "fuyu.agentes.pagos",
+    "soporte": "fuyu.agentes.soporte",
 }
 
 

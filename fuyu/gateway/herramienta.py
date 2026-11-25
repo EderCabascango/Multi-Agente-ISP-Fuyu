@@ -41,6 +41,8 @@ class Herramienta:
     ejecutar: Callable[["ClienteErp", Any, "Contexto"], Any]
     escribe: bool = False
     requiere_cliente: bool = False
+    usa_erp: bool = True  # False: no necesita el ERP del ISP (p. ej. buscar en sus documentos)
+    permiso: str | None = None  # permiso del usuario del ERP que exige (solo el asistente interno)
 
     def esquema(self) -> dict[str, Any]:
         """Descripción en el formato de herramientas de los LLM (nombre, descripción, JSON Schema)."""

@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     historial_mensajes: int = Field(default=12, ge=1, le=50)
 
     llm_modelo_transcripcion: str = "whisper-1"  # notas de voz (en Azure, el nombre del despliegue)
+    llm_modelo_embeddings: str = "text-embedding-3-small"  # 1536 dimensiones (fijas en el esquema de la base)
+    conocimiento_umbral: float = Field(default=0.25, ge=0, le=1)  # similitud mínima para citar un pasaje
+    conocimiento_max_bytes: int = Field(default=10_000_000, ge=1000)  # tamaño máximo de un documento
     audio_max_bytes: int = Field(default=2_000_000, ge=10_000)  # unos minutos de nota de voz; más largo se pide por texto
 
     # Cola de mensajes (Redis). Sin REDIS_URL el webhook procesa en el mismo proceso (solo desarrollo).

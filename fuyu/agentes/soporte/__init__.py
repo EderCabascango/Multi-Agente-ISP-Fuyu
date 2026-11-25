@@ -1,5 +1,5 @@
-"""A2 · Soporte técnico N1
+"""A2 · Agente de soporte técnico nivel 1: diagnóstico guiado, incidentes masivos y tickets para los técnicos."""
 
-Estado del servicio, guías de la base de conocimiento, tickets y escalamiento (fase P7).
-Aún sin implementar: se habilitará exponiendo `modulo` y registrándolo en fuyu/agentes/__init__.py.
-"""
+from fuyu.agentes.modulo import ModuloAgente
+
+modulo = ModuloAgente(nombre="soporte", descripcion="Soporte técnico N1 y tickets")

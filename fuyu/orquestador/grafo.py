@@ -96,7 +96,8 @@ def construir_grafo(d: Dependencias):
     def agente(e: Estado) -> Estado:
         nombre = e["agente"]
         gw = ToolGateway(
-            d.db, Contexto(tenant=d.tenant, agente=nombre, conversacion=d.conversacion, contacto=d.contacto),
+            d.db, Contexto(tenant=d.tenant, agente=nombre, conversacion=d.conversacion, contacto=d.contacto,
+                           embeber=d.llm.embeber),
             fabrica_erp=d.fabrica_erp)
         sistema = REGLAS_COMUNES.format(isp=d.tenant.nombre) + "\n" + _prompt_agente(nombre) + "\n\n" + _identidad(gw)
         if nombre == "pagos":

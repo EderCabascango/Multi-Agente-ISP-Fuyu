@@ -27,11 +27,12 @@ def nombres(gw) -> set[str]:
 def test_cada_agente_ve_solo_sus_herramientas(gateway):
     assert nombres(gateway("pagos")) == {
         "identificar_cliente", "consultar_estado_cuenta", "consultar_servicio", "verificar_pago_duplicado", "registrar_pago",
-        "registrar_comprobante"}
+        "registrar_comprobante", "buscar_conocimiento"}
     assert nombres(gateway("soporte")) == {
         "identificar_cliente", "consultar_estado_cuenta", "consultar_servicio", "consultar_incidentes",
-        "crear_ticket", "consultar_ticket"}
-    assert nombres(gateway("ventas")) == {"listar_planes", "consultar_cobertura", "crear_prospecto", "crear_orden_instalacion"}
+        "crear_ticket", "consultar_ticket", "buscar_conocimiento"}
+    assert nombres(gateway("ventas")) == {"listar_planes", "consultar_cobertura", "crear_prospecto", "crear_orden_instalacion",
+                                     "buscar_conocimiento"}
 
 
 def test_ningun_agente_puede_aprobar_ni_rechazar_pagos():

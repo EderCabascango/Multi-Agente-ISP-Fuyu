@@ -22,13 +22,19 @@ def __getattr__(nombre: str):
 
 
 @lru_cache
-def orquestador_de_plataforma() -> "Orquestador | None":
-    """El orquestador real, o None si no hay clave del LLM (dev): entonces el bot solo hace eco."""
+def llm_de_plataforma():
+    """El cliente del LLM (OpenAI/Azure), o None si no hay clave."""
     from fuyu.orquestador import trazas
     from fuyu.orquestador.llm import ModeloOpenAI
-    from fuyu.orquestador.orquestador import Orquestador
 
     s = get_settings()
-    if not s.llm_configurado:
-        return None
-    return Orquestador(ModeloOpenAI(s, trazar=trazas.activas()), settings=s)
+    return ModeloOpenAI(s, trazar=trazas.activas()) if s.llm_configurado else None
+
+
+@lru_cache
+def orquestador_de_plataforma() -> "Orquestador | None":
+    """El orquestador real, o None si no hay clave del LLM (dev): entonces el bot solo hace eco."""
+    from fuyu.orquestador.orquestador import Orquestador
+
+    llm = llm_de_plataforma()
+    return Orquestador(llm, settings=get_settings()) if llm else None

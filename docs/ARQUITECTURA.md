@@ -153,11 +153,25 @@ mismas reglas de traspaso, mismo router y mismos agentes. El audio **no se guard
 texto vacío del mensaje (así entra al historial). Sobre `AUDIO_MAX_BYTES` se pide resumir por escrito; si no se entiende,
 que lo escriba; si el proveedor falla, pasa a una persona.
 
+## Base de conocimiento (P6, hecho)
+
+`fuyu/conocimiento/`. Postgres con **pgvector** (imagen `pgvector/pgvector:pg16`; la migración 0010 crea la extensión).
+- **Ingesta** (`POST /documentos`, multipart): PDF (por página), MD o TXT. Se parte en fragmentos de ~900 caracteres que respetan
+  párrafos (con 150 de solape), se calculan los embeddings (`LLM_MODELO_EMBEDDINGS`, 1536 dimensiones) y se guardan. Los embeddings
+  se piden **antes** de tocar la base: si el proveedor falla no queda nada a medias.
+- **Versiones:** mismo nombre = versión nueva y la anterior queda inactiva en la misma transacción («al reemplazar un plan se
+  desactiva el anterior»); el mismo contenido no hace nada; `DELETE` desactiva. Solo los documentos activos se buscan.
+- **Búsqueda** (`buscar_conocimiento`, herramienta del gateway para soporte, ventas, pagos y asistente): coseno con índice HNSW,
+  siempre filtrada por `tenant_id`, con umbral de similitud (`CONOCIMIENTO_UMBRAL`). Sin resultados, la herramienta le dice al
+  modelo que no invente. Cada resultado trae su cita (`documento vN, pág. X`).
+- Un PDF escaneado (sin texto) se rechaza: hace falta OCR antes.
+
 ## Deuda conocida
 
 | Tema | Situación | Se resuelve en |
 |---|---|---|
 | Zona horaria, país y duración de cita | Siguen siendo globales (`TZ_NEGOCIO`, `PAIS_TELEFONO`, `DURACION_CITA_MIN`); deben ser por tenant | P0b (antes del primer ISP fuera de Ecuador) |
+| Búsqueda vectorial con filtro | El índice HNSW filtra por ISP después de buscar; con muchos ISPs y documentos puede devolver menos de `k` resultados (pgvector ≥0.8 tiene escaneo iterativo, aún sin activar) | P10 |
 | Filtro por tenant manual | Cada consulta debe incluir `tenant_id`; la defensa es el test de aislamiento. Evaluar Row Level Security en Postgres | P10 |
 | Calendario dentro de `agentes/ventas` | Lo necesitarán ventas (instalaciones) y soporte (visitas); se extrae cuando el segundo agente lo use | P7/P9 |
 | Contrato 1.0 sin validar con el ERP real | Nombres y campos pueden cambiar tras la revisión de Dani; el OpenAPI se regenera | P1b |
