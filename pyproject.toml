@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fuyu-agentes-erp"
-version = "0.1.0"
+version = "1.0.0"
 description = "Plataforma de agentes de IA para el ERP de ISPs: asistente interno, soporte y pagos, ventas"
 requires-python = ">=3.11"
 dependencies = [
@@ -23,6 +23,9 @@ dependencies = [
     "langfuse>=4.0",
     "redis>=5.0",
     "pillow>=10",
+    "pgvector>=0.3",
+    "pypdf>=4",
+    "python-multipart>=0.0.9",
 ]
 
 [project.optional-dependencies]
