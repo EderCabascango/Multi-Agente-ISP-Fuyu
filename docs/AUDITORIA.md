@@ -28,6 +28,7 @@ Todo el uso del LLM se probó con un **modelo falso** (`tests/orquestador/fake.p
 | Nombres de modelo (`gpt-4o-mini`, `gpt-4o`, `whisper-1`, `text-embedding-3-small`) | Valores por defecto míos | Hay que confirmarlos con la cuenta real |
 | Lectura de comprobantes con visión | Nunca se probó sobre un comprobante real | La precisión real y el costo son desconocidos; es el flujo con más dinero en juego |
 | Langfuse | Solo el camino apagado y la validación de configuración | Las trazas podrían no salir o salir sin tenant |
+| Conversión de audio con ffmpeg | **Comprobado en la imagen Docker** (ffmpeg 7.1, usuario no root): AMR-NB, AAC, OGG/Opus, OGG/Vorbis y MP4 → WAV mono 16 kHz de duración correcta; una lista HLS y un `ffconcat` que apuntaban a `/etc/passwd`, y bytes basura, fueron rechazados. El AMR de la prueba se armó a mano (este ffmpeg no lo codifica). No se probó con notas de voz reales de WhatsApp | Un códec raro de un teléfono concreto |
 | Meta (WhatsApp Cloud API): descarga de medios, envío | Contra `httpx.MockTransport` | Formatos reales de audio (`audio/amr` no lo transcribe OpenAI) |
 | ERP real | **El contrato 1.0 no está validado con el equipo del ERP** (P1b). Los nombres de permisos del asistente (`clientes.leer`, `estado_cuenta.leer`, `red.leer`) salen del simulador | Cambios de nombres/campos: se arreglan en `fuyu/erp/contrato.py` y se regenera el OpenAPI |
 | Rendimiento y carga | Sin pruebas de carga | No se sabe cuántos mensajes/seg soporta un worker; el hash perceptual compara contra los últimos 5000 comprobantes en Python |
