@@ -26,6 +26,7 @@ from fuyu.erp.contrato import AuditoriaIn, UsuarioERP
 from fuyu.gateway.catalogo import CATALOGO
 from fuyu.gateway.herramienta import ErrorHerramienta, Herramienta, Resultado
 from fuyu.gateway.modelos import LlamadaHerramienta
+from fuyu.gateway.redaccion import redactar, redactar_texto
 from fuyu.nucleo.modelos import Contacto, Tenant
 
 log = logging.getLogger(__name__)
@@ -165,10 +166,11 @@ class ToolGateway:
                     agente=ctx.agente,
                     herramienta=nombre[:60],
                     conversacion=ctx.conversacion[:64],
-                    argumentos=json.loads(json.dumps(argumentos, default=str)),
+                    # Nunca se guarda en claro lo que el cliente o el modelo escribió: puede traer cédula, cuentas o tarjetas.
+                    argumentos=redactar(json.loads(json.dumps(argumentos, default=str))),
                     resultado=estado,
                     codigo=r.codigo,
-                    detalle=(r.mensaje or "")[:_MAX_DETALLE] or None,
+                    detalle=redactar_texto(r.mensaje or "")[:_MAX_DETALLE] or None,
                     duracion_ms=ms,
                 )
             )

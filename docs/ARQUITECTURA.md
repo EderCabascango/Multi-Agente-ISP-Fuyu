@@ -222,12 +222,26 @@ prospecto → `crear_prospecto` → horarios (`consultar_horarios_instalacion`, 
 - `fuyu.tareas`: cada tarea corre bajo su propio `pg_try_advisory_lock(hashtext('fuyu_tarea_<nombre>'))` en una conexión propia; si otra
   instancia ya la corre, se omite (`None` en el resultado) y las demás siguen; el candado se libera aunque la tarea falle o el proceso muera.
 
+## Endurecimiento — lote 2 (privacidad y aislamiento)
+
+- **Auditoría sin datos personales** (`gateway/redaccion.py`): antes de guardar en `llamadas_herramienta`, los argumentos y el detalle se
+  redactan: toda secuencia de 8 o más dígitos (cédula, RUC, cuenta, tarjeta, teléfono) y los campos `cedula`/`ruc`/`cuenta*`/`tarjeta*`
+  quedan con solo los últimos 4 dígitos visibles; fechas, montos y referencias cortas no se tocan. Es idempotente. La herramienta sí recibe
+  el dato completo: la redacción es solo de lo que se persiste.
+- **Aviso LOPDP:** el aviso del primer mensaje dice que mensajes, audios e imágenes de comprobantes se procesan con servicios de IA y
+  proveedores tecnológicos que pueden estar en otros países, bajo medidas de seguridad, y cita la política del ISP (`politica_privacidad_url`)
+  o, si no la publicó, invita a solicitarla. **Falta** el contrato/base legal con esos proveedores: el texto informa, no sustituye.
+- **pgvector:** la búsqueda hace `SET LOCAL hnsw.iterative_scan = strict_order` (en un savepoint, dentro de la transacción de la consulta). Sin esto,
+  el índice HNSW devuelve sus 40 vecinos más cercanos de todos los ISP y recién después filtra por `tenant_id`; un ISP chico recibía cero
+  resultados. `tests/conocimiento/test_aislamiento_vectorial.py` fuerza el índice y demuestra ambos comportamientos.
+  `tests/test_aislamiento_integral.py` cruza ISPs con los mismos ids de usuario, sesión y teléfono en búsqueda, asistente A1 y bandeja de humano.
+
 ## Deuda conocida
 
 | Tema | Situación | Se resuelve en |
 |---|---|---|
 | País y duración de cita por tenant | `tenants.zona_horaria` y `tenants.pais` existen y gobiernan «hoy» de los comprobantes y el horario de los seguimientos. Siguen globales: `PAIS_TELEFONO` (normalización de teléfonos), `DURACION_CITA_MIN` y el calendario/iCal del tenant Fuyu (`TZ_NEGOCIO`) | antes del primer ISP fuera de Ecuador |
-| Búsqueda vectorial con filtro | El índice HNSW filtra por ISP después de buscar; con muchos ISPs y documentos puede devolver menos de `k` resultados (pgvector ≥0.8 tiene escaneo iterativo, aún sin activar) | P10 |
+| Búsqueda vectorial con filtro | Resuelto con `hnsw.iterative_scan = strict_order` (pgvector ≥ 0.8; en versiones anteriores se sigue sin él y se avisa en el log). Con millones de fragmentos habría que evaluar índices parciales por ISP | monitorear |
 | Filtro por tenant manual | Cada consulta debe incluir `tenant_id`; la defensa es el test de aislamiento. Evaluar Row Level Security en Postgres | P10 |
 | Calendario dentro de `agentes/ventas` | Lo necesitarán ventas (instalaciones) y soporte (visitas); se extrae cuando el segundo agente lo use | P7/P9 |
 | Contrato 1.0 sin validar con el ERP real | Nombres y campos pueden cambiar tras la revisión de Dani; el OpenAPI se regenera | P1b |

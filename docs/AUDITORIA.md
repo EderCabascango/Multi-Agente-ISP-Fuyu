@@ -65,10 +65,10 @@ herramienta más del gateway).
 
 ## 5. Cumplimiento de datos personales (Ecuador): lo que falta decidir con un abogado
 
-- Hay aviso en el primer mensaje, acceso, supresión y retención programada, pero **el aviso no menciona a los terceros que reciben los datos**:
-  el texto de los clientes va a **OpenAI** (y a **Langfuse**, que guarda los mensajes en sus trazas) y las fotos de comprobantes también.
-  Es probable una **transferencia internacional de datos** que requiere base legal y contratos con esos proveedores. No hay enmascarado de datos
-  en las trazas.
+- Hay aviso en el primer mensaje, acceso, supresión y retención programada. El aviso ya informa que los mensajes, audios e imágenes de
+  comprobantes se procesan con IA y proveedores en otros países, pero el texto del cliente va a **OpenAI** (y a **Langfuse**, que guarda los
+  mensajes en sus trazas) y las fotos de comprobantes también: sigue haciendo falta la **base legal y los contratos** con esos proveedores
+  (transferencia internacional). No hay enmascarado de datos en las trazas de Langfuse; sí en la auditoría de herramientas (últimos 4 dígitos).
 - Redis guarda mensajes (con datos personales) mientras están en cola; los «muertos» no caducan solos.
 - Los respaldos de Postgres conservan lo ya borrado hasta que ellos mismos caduquen.
 - La supresión no toca el ERP (los datos del cliente allí son del ISP).

@@ -27,9 +27,14 @@ AUDIO_LARGO = "Su nota de voz es muy larga para mí, mi estimado/a. ¿Me resume 
 AUDIO_NO_ENTENDIDO = "No logré entender su audio, mi estimado/a. ¿Me lo podría escribir, por favor? 🙏"
 LIMITE_RAPIDO = "Está enviando muchos mensajes seguidos, mi estimado/a. Démonos un momento y le sigo atendiendo. 🙏"
 LIMITE_DE_USO = "En este momento no puedo atenderle de forma automática. Una persona de nuestro equipo le escribirá por este chat. 🙏"
-AVISO_PRIVACIDAD = ("Hola 👋 Soy el asistente virtual de {isp}. Para atenderle guardamos esta conversación y los comprobantes que "
-                    "envíe, solo para gestionar su servicio, y los borramos pasado un tiempo. Al continuar nos autoriza a tratar "
-                    "sus datos con esa finalidad{politica}. Puede pedirnos que los borremos cuando quiera.")
+AVISO_PRIVACIDAD = (
+    "Hola 👋 Soy el asistente virtual de {isp}. Para atenderle guardamos esta conversación y los comprobantes que envíe, "
+    "solo para gestionar su servicio, y los borramos pasado un tiempo. Sus mensajes de texto, audios e imágenes de "
+    "comprobantes se procesan con servicios de inteligencia artificial y proveedores tecnológicos que pueden estar en "
+    "otros países, bajo medidas de seguridad. Al continuar nos autoriza a tratar sus datos con esa finalidad. "
+    "{politica} Puede pedirnos en cualquier momento que borremos sus datos.")
+POLITICA_CON_ENLACE = "Nuestra política de privacidad: {url}."
+POLITICA_SIN_ENLACE = "Si desea conocer nuestra política de privacidad, solicítela por este chat."
 ERROR_TECNICO = ("Disculpe, mi estimado/a, tengo un inconveniente técnico en este momento. Una persona de nuestro "
                  "equipo le atenderá por este chat. 🙏")
 
@@ -64,7 +69,8 @@ class Orquestador:
             textos = yo._atencion(db, tenant, contacto, mensaje)
         uso.registrar(db, tenant.id, mensaje.recibido, medidor, mensajes=1 if medidor.llamadas else 0)
         if textos and self._settings.aviso_privacidad_activo and contacto.aviso_privacidad_en is None:
-            politica = f" ({tenant.politica_privacidad_url})" if tenant.politica_privacidad_url else ""
+            politica = (POLITICA_CON_ENLACE.format(url=tenant.politica_privacidad_url) if tenant.politica_privacidad_url
+                        else POLITICA_SIN_ENLACE)
             textos.insert(0, Texto(texto=AVISO_PRIVACIDAD.format(isp=tenant.nombre, politica=politica)))
             contacto.aviso_privacidad_en = mensaje.recibido
             db.commit()

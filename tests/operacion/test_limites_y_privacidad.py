@@ -88,6 +88,8 @@ def test_el_primer_mensaje_lleva_el_aviso_y_los_siguientes_no(operar, db):
     primera = o.enviar("hola", wamid="a")
     assert len(primera) == 2 and primera[0].startswith("Hola 👋 Soy el asistente virtual de Fuyu")
     assert "https://isp.example/privacidad" in primera[0] and "borremos" in primera[0]
+    assert "inteligencia artificial" in primera[0] and "otros países" in primera[0]
+    assert "audios e imágenes de comprobantes" in primera[0]  # lo que se procesa, dicho explícitamente
     assert len(o.enviar("gracias", wamid="b")) == 1
     db.refresh(o.contacto())
     assert o.contacto().aviso_privacidad_en == AHORA
@@ -99,7 +101,9 @@ def test_el_aviso_va_primero_aunque_el_mensaje_pase_a_una_persona(operar):
 
 
 def test_sin_politica_publicada_el_aviso_no_inventa_un_enlace(operar):
-    assert "http" not in operar(ModeloFalso(pequeno=[clasif("otro")])).enviar("hola")[0]
+    aviso = operar(ModeloFalso(pequeno=[clasif("otro")])).enviar("hola")[0]
+    assert "http" not in aviso and "solicítela por este chat" in aviso
+    assert "inteligencia artificial" in aviso  # la información sobre terceros no depende de que haya enlace
 
 
 # ---------- Derechos del titular ----------
