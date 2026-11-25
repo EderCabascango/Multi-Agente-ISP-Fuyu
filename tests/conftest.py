@@ -16,7 +16,7 @@ os.environ.update(
     ENTORNO="test",
     DATABASE_URL=TEST_DB,
     ADMIN_API_KEY="clave-superadmin-de-test",
-    AGENTES_HABILITADOS="ventas",
+    AGENTES_HABILITADOS="ventas,asistente",
     CLAVE_SECRETOS=CLAVE_SECRETOS,
     TZ_NEGOCIO="America/Guayaquil",
     DURACION_CITA_MIN="30",
@@ -37,6 +37,7 @@ from sqlalchemy import text  # noqa: E402
 from fuyu.agentes.ventas.leads import obtener_o_crear_lead  # noqa: E402
 from fuyu.agentes.ventas.modelos import HorarioBase  # noqa: E402
 from fuyu.canales.whatsapp.cliente import ClienteSimulado, get_fabrica_clientes  # noqa: E402
+from fuyu.agentes.asistente import modelos as _modelos_asistente  # noqa: E402,F401
 from fuyu.agentes.pagos import modelos as _modelos_pagos  # noqa: E402,F401
 from fuyu.conocimiento import modelos as _modelos_conocimiento  # noqa: E402,F401
 from fuyu.erp import modelos as _modelos_erp  # noqa: E402,F401
@@ -95,7 +96,7 @@ def limpiar():
     yield
     with get_engine().begin() as conn:
         # DELETE en vez de TRUNCATE: con tablas pequeñas es mucho más rápido (sobre todo en Docker/Windows).
-        for tabla in ("fragmentos", "documentos", "eventos_erp", "comprobantes", "llamadas_herramienta", "mensajes", "citas", "bloqueos", "leads", "contactos", "horarios_base"):
+        for tabla in ("asistente_turnos", "fragmentos", "documentos", "eventos_erp", "comprobantes", "llamadas_herramienta", "mensajes", "citas", "bloqueos", "leads", "contactos", "horarios_base"):
             conn.execute(text(f"DELETE FROM {tabla}"))
         # Los tenants que crean los tests desaparecen (en cascada); 'fuyu' vuelve a su estado base.
         conn.execute(text("DELETE FROM tenants WHERE slug <> 'fuyu'"))

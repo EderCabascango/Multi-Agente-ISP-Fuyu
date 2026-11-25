@@ -9,6 +9,7 @@ IMPLEMENTADOS = {
     "ventas": "fuyu.agentes.ventas",
     "pagos": "fuyu.agentes.pagos",
     "soporte": "fuyu.agentes.soporte",
+    "asistente": "fuyu.agentes.asistente",
 }
 
 

@@ -11,7 +11,7 @@ from fuyu.nucleo.config import get_settings
 def test_health_informa_version_y_agentes(client):
     r = client.get("/health", headers={"X-API-Key": ""}).json()
     assert r["status"] == "ok"
-    assert r["agentes"] == ["ventas"]
+    assert r["agentes"] == ["ventas", "asistente"]
     assert r["version"]
 
 
@@ -20,8 +20,8 @@ def test_cargar_agentes_conocidos():
 
 
 def test_agente_desconocido_falla_con_mensaje_claro():
-    with pytest.raises(ValueError, match="asistente"):
-        cargar(["ventas", "asistente"])
+    with pytest.raises(ValueError, match="inexistente"):
+        cargar(["ventas", "inexistente"])
 
 
 def test_sin_agentes_no_se_exponen_sus_rutas(monkeypatch):

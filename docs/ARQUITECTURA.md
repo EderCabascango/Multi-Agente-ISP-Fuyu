@@ -166,6 +166,28 @@ que lo escriba; si el proveedor falla, pasa a una persona.
   modelo que no invente. Cada resultado trae su cita (`documento vN, pág. X`).
 - Un PDF escaneado (sin texto) se rechaza: hace falta OCR antes.
 
+## Soporte N1 (P7, hecho)
+
+`agentes/soporte` ya es un módulo contratable. Además de las instrucciones (servicio → incidentes → guía de la base de
+conocimiento → ticket), la **plataforma** impide los tickets que no corresponden aunque el modelo insista: un servicio
+`suspendido_por_deuda` no es una falla técnica (`suspendido_por_deuda`), y con un incidente masivo en la zona no se abre un ticket
+duplicado (`incidente_activo`). Los de facturación sí se permiten. `ticket.cerrado` ya avisa al cliente (eventos del ERP, P4).
+
+## Asistente interno (P8, hecho)
+
+`POST /asistente/chat` (módulo `asistente`): lo llama el backend del ERP con la clave de API del ISP y el JWT de la persona
+(`Authorization: Bearer`); el navegador nunca tiene la clave del ISP.
+- **Permisos heredados:** el usuario y sus permisos se piden al ERP en cada llamada (`GET /usuarios/me`). Cada herramienta exige un
+  permiso (`clientes.leer`, `estado_cuenta.leer`, `red.leer`); sin él, ni se la ofrece al modelo ni se ejecuta (se audita como
+  `denegado`). Un cobrador no ve IP/ONU. Los nombres de permisos son los del ERP simulado y hay que validarlos con Dani.
+- **Datos vs. documentos:** no hay un clasificador aparte: el modelo elige entre las herramientas del ERP y `buscar_conocimiento`
+  (o ambas, para preguntas mixtas). Es equivalente al router de §3.2 y evita una llamada más.
+- **Fuentes:** las arma la plataforma con lo que las herramientas realmente consultaron (documento y versión/página, o registro del ERP),
+  no el modelo.
+- **Solo lectura**; sin traspaso a humano. Homónimos: `buscar_cliente` avisa y el prompt pide cédula o código.
+- **Memoria:** los últimos 8 turnos de la misma sesión y el mismo usuario (`asistente_turnos`); no se mezcla entre personas.
+- **Valoración:** `POST /asistente/respuestas/{id}/valoracion` (1 / -1) solo de quien recibió la respuesta.
+
 ## Deuda conocida
 
 | Tema | Situación | Se resuelve en |
@@ -182,7 +204,6 @@ que lo escriba; si el proveedor falla, pasa a una persona.
 | Avisos fuera de la ventana de 24 h | Si el cliente no escribió en 24 h el aviso queda `sin_ventana`: falta enviar con plantilla aprobada por Meta | P10 |
 | Reintento de eventos fallidos | Un evento con resultado `error` no se reintenta (el ERP ya recibió 200) | P10 |
 | Contrato 1.0 | Se agregó `GET /clientes/{id}`: avisar a Dani en la validación del contrato | P1b |
-| Agente de soporte no contratable | `soporte` no está en `IMPLEMENTADOS`, así que el admin no deja asignarlo a un ISP | P7 |
 | Traspaso sin aviso al personal | La bandeja es un endpoint; falta notificar (WhatsApp/ERP) cuando entra una conversación | P10 |
 | Nombres de modelo por defecto | `gpt-4o-mini` / `gpt-4o` son valores por defecto a confirmar con la cuenta real (OpenAI/Azure) | antes del primer ISP |
 | Langfuse sin probar contra un servidor real | Verificado solo el camino apagado y la configuración; falta una corrida con claves reales | antes del primer ISP |

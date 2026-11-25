@@ -22,7 +22,7 @@ from fuyu.erp.cliente import (
     FabricaErp,
     erp_de_tenant,
 )
-from fuyu.erp.contrato import AuditoriaIn
+from fuyu.erp.contrato import AuditoriaIn, UsuarioERP
 from fuyu.gateway.catalogo import CATALOGO
 from fuyu.gateway.herramienta import ErrorHerramienta, Herramienta, Resultado
 from fuyu.gateway.modelos import LlamadaHerramienta
@@ -46,6 +46,7 @@ class Contexto:
     # Comprobante leído y validado por la plataforma (PagoIn sin cliente_id), a la espera de que el cliente confirme.
     pago_pendiente: dict[str, Any] | None = None
     al_registrar: Callable[[int], None] | None = None  # recibe el id del pago creado en el ERP
+    usuario: UsuarioERP | None = None  # solo el asistente interno: la persona del ERP que está preguntando
     db: Session | None = None  # lo fija el gateway
     embeber: Callable[[list[str]], list[list[float]]] | None = None  # embeddings, para la base de conocimiento
     fuentes: list[dict[str, Any]] = field(default_factory=list)  # de dónde salió lo que se respondió (citas)
@@ -64,7 +65,7 @@ class ToolGateway:
         """Solo las del agente, y solo si el ISP contrató ese agente."""
         if not self._agente_habilitado():
             return []
-        return [h for h in CATALOGO.values() if self.contexto.agente in h.agentes]
+        return [h for h in CATALOGO.values() if self.contexto.agente in h.agentes and self._permitida(h)]
 
     def esquemas(self) -> list[dict[str, Any]]:
         return [h.esquema() for h in self.herramientas()]
@@ -78,6 +79,13 @@ class ToolGateway:
         self._auditar(nombre, argumentos, resultado, estado, int((time.monotonic() - inicio) * 1000))
         return resultado
 
+    def _permitida(self, h: Herramienta) -> bool:
+        """El asistente interno nunca excede los permisos de quien pregunta: sin el permiso, ni siquiera ve la herramienta."""
+        if self.contexto.agente != "asistente":
+            return True
+        u = self.contexto.usuario
+        return u is not None and (h.permiso is None or h.permiso in u.permisos)
+
     def _agente_habilitado(self) -> bool:
         t = self.contexto.tenant
         return t.activo and self.contexto.agente in (t.agentes or [])
@@ -89,6 +97,8 @@ class ToolGateway:
             return _falla("herramienta_desconocida", f"No existe la herramienta «{nombre}»"), "denegado"
         if not self._agente_habilitado() or ctx.agente not in herramienta.agentes:
             return _falla("no_permitido", "Esta herramienta no está disponible para este agente"), "denegado"
+        if not self._permitida(herramienta):
+            return _falla("sin_permiso", "Su rol no tiene permiso para consultar esto"), "denegado"
         try:
             entrada = herramienta.entrada.model_validate(argumentos)
         except ValidationError as e:

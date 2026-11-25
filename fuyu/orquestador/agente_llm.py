@@ -31,9 +31,10 @@ class ResultadoAgente:
 
 
 def ejecutar_agente(
-    llm: ModeloLLM, gateway: ToolGateway, *, sistema: str, historial: list[dict[str, Any]], max_pasos: int
+    llm: ModeloLLM, gateway: ToolGateway, *, sistema: str, historial: list[dict[str, Any]], max_pasos: int,
+    con_traspaso: bool = True,
 ) -> ResultadoAgente:
-    herramientas = a_formato_openai(gateway.esquemas()) + [PASAR_A_HUMANO]
+    herramientas = a_formato_openai(gateway.esquemas()) + ([PASAR_A_HUMANO] if con_traspaso else [])
     mensajes: list[dict[str, Any]] = [{"role": "system", "content": sistema}, *historial]
 
     for _ in range(max_pasos):

@@ -229,6 +229,34 @@ def _buscar_conocimiento(_, e: EntradaConsulta, ctx) -> dict:
     return {"encontrado": True, "pasajes": [{"fuente": p.cita(), "texto": p.texto} for p in pasajes]}
 
 
+# ---------- Asistente interno (personal del ISP): el cliente lo elige quien pregunta, no la conversación ----------
+
+class EntradaBuscarCliente(Entrada):
+    nombre: str | None = Field(default=None, min_length=2, max_length=120)
+    cedula: str | None = Field(default=None, min_length=5, max_length=20)
+    telefono: str | None = Field(default=None, min_length=7, max_length=20)
+
+
+def _buscar_cliente(erp: ClienteErp, e: EntradaBuscarCliente, ctx) -> Any:
+    if not (e.nombre or e.cedula or e.telefono):
+        raise ErrorHerramienta("argumentos_invalidos", "Indique nombre, cédula o teléfono")
+    r = erp.buscar_clientes(telefono=e.telefono, cedula=e.cedula, nombre=e.nombre)
+    ctx.fuentes += [{"tipo": "erp", "registro": f"cliente {c.codigo}", "consulta": "búsqueda de clientes"} for c in r]
+    return {"clientes": _dump(r), "varios": len(r) > 1,
+            "nota": "Hay varios con ese nombre: pida la cédula o el código para desambiguar." if len(r) > 1 else None}
+
+
+class EntradaClienteId(Entrada):
+    cliente_id: int = Field(description="El id que devolvió buscar_cliente")
+
+
+def _de_cliente(consulta: str, leer):
+    def ejecutar(erp: ClienteErp, e: EntradaClienteId, ctx) -> Any:
+        ctx.fuentes.append({"tipo": "erp", "registro": f"cliente id {e.cliente_id}", "consulta": consulta})
+        return _dump(leer(erp, e.cliente_id))
+    return ejecutar
+
+
 def _h(nombre, descripcion, entrada, agentes, ejecutar, **kw) -> Herramienta:
     return Herramienta(nombre, descripcion, entrada, frozenset(agentes), ejecutar, **kw)
 
@@ -272,7 +300,21 @@ CATALOGO: dict[str, Herramienta] = {
            EntradaConsulta, ["soporte", "ventas", "pagos", "asistente"], _buscar_conocimiento, usa_erp=False),
         _h("listar_planes",
            "Planes de internet vigentes con velocidad y precio mensual.",
-           SinArgumentos, ["ventas"], _planes),
+           SinArgumentos, ["ventas", "asistente"], _planes),
+        _h("buscar_cliente",
+           "Busca clientes por nombre, cédula o teléfono. Puede devolver varios homónimos.",
+           EntradaBuscarCliente, ["asistente"], _buscar_cliente, permiso="clientes.leer"),
+        _h("estado_cuenta_cliente",
+           "Deuda, facturas pendientes, días de mora y último pago de un cliente.",
+           EntradaClienteId, ["asistente"], _de_cliente("estado de cuenta", lambda erp, i: erp.estado_cuenta(i)),
+           permiso="estado_cuenta.leer"),
+        _h("pagos_cliente",
+           "Pagos reportados y su estado (pendiente de validación, aprobado, rechazado) de un cliente.",
+           EntradaClienteId, ["asistente"], _de_cliente("pagos", lambda erp, i: erp.buscar_pagos(cliente_id=i)),
+           permiso="estado_cuenta.leer"),
+        _h("servicio_cliente",
+           "Plan, estado del servicio, IP, ONU y caja NAP de un cliente (información de red).",
+           EntradaClienteId, ["asistente"], _de_cliente("servicio", lambda erp, i: erp.servicio(i)), permiso="red.leer"),
         _h("consultar_cobertura",
            "Si hay cobertura en una ubicación (latitud y longitud) o sector, y qué planes se pueden ofrecer.",
            EntradaCobertura, ["ventas"], _cobertura),

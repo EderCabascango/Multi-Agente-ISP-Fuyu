@@ -3,6 +3,7 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import create_engine
 
+from fuyu.agentes.asistente import modelos as _modelos_asistente  # noqa: F401
 from fuyu.agentes.pagos import modelos as _modelos_pagos  # noqa: F401
 from fuyu.conocimiento import modelos as _modelos_conocimiento  # noqa: F401
 from fuyu.erp import modelos as _modelos_erp  # noqa: F401
