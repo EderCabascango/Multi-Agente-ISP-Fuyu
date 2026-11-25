@@ -9,7 +9,7 @@ dónde conviene mirar con más desconfianza. Está escrito por quien construyó 
 docker compose up -d                         # Postgres con pgvector (5433) y Redis (6380)
 .\.venv\Scripts\pip install -e ".[dev]"
 .\.venv\Scripts\python -m pytest             # 383 tests, ~2 min, contra un Postgres real (no SQLite)
-.\.venv\Scripts\python -m fuyu.erp.exportar  # regenera el contrato OpenAPI; un test falla si docs/contrato-erp.openapi.json no coincide
+.\.venv\Scripts\python -m fuyu.erp.exportar  # regenera el contrato OpenAPI; un test falla si docs/contrato_erp.openapi.json no coincide
 ```
 
 Los tests recrean el esquema completo con las migraciones (`alembic upgrade head`, 0001→0013), así que **también prueban las migraciones**
@@ -33,6 +33,20 @@ Todo el uso del LLM se probó con un **modelo falso** (`tests/orquestador/fake.p
 | Rendimiento y carga | Sin pruebas de carga | No se sabe cuántos mensajes/seg soporta un worker; el hash perceptual compara contra los últimos 5000 comprobantes en Python |
 | Panel web (`/panel`) | Se sirve y su JS pasa `node --check`, pero **nunca se ejecutó en un navegador** | Puede haber errores de interfaz |
 | Imagen Docker / `docker-compose.prod.yml` | La imagen se construyó y arrancó contra la base de desarrollo (`/health`, `/ready`, `/panel` responden; corre como usuario no root; `alembic current` = 0013). Esa prueba descubrió que `pgvector`, `pypdf` y `python-multipart` faltaban en `pyproject.toml` (los tests no lo veían porque corren en un entorno con todo instalado): corregido. El compose de producción **no se levantó completo** (worker, tareas y Redis juntos) | Revisar variables y red al primer despliegue |
+
+### Smoke test con proveedores reales (staging)
+
+`scripts/smoke_proveedores.py` (no lo recoge `pytest`; gasta centavos de crédito real). Con el `.env` de staging:
+
+```
+python scripts/smoke_proveedores.py --audio muestras/nota.ogg --imagen muestras/comprobante.jpg
+python scripts/smoke_proveedores.py --omitir whisper vision --json     # solo chat, embeddings y Langfuse
+```
+
+Pasos: **chat** (router con JSON válido + modelo grande con herramienta, ida y vuelta), **embeddings** (dimensión == `vector(1536)` del esquema y de la
+base, y que «internet lento» se parezca más a «conexión lenta» que a una receta), **whisper** (`--audio`, con ffmpeg si está), **vision** (`--imagen`,
+un comprobante de PRUEBA), **langfuse** (credenciales, traza y flush). Salida 0 = todo bien, 1 = algún fallo (`--estricto`: también los omitidos),
+2 = falta configuración. Use solo audios e imágenes de prueba. La lógica del script se prueba con un proveedor falso en `tests/scripts/`.
 
 ## 3. Lo que cambia respecto al producto original (una brecha a tener presente)
 
@@ -91,7 +105,7 @@ globales y no por ISP (P0b); sin pruebas de `downgrade` de migraciones.
 | Qué hace el modelo con cada mensaje | `fuyu/orquestador/grafo.py`, `intencion.py`, `agente_llm.py`, prompts en `fuyu/agentes/*/prompt.py` |
 | Aislamiento entre ISPs | `tests/test_aislamiento.py` y las consultas con `tenant_id` |
 | Costos y privacidad | `fuyu/orquestador/uso.py`, `limites.py`, `fuyu/privacidad.py`, `fuyu/tareas.py` |
-| El contrato con el ERP | `fuyu/erp/contrato.py`, `docs/CONTRATO_ERP.md`, `docs/contrato-erp.openapi.json` |
+| El contrato con el ERP | `fuyu/erp/contrato.py`, `docs/CONTRATO_ERP.md`, `docs/contrato_erp.openapi.json` |
 
 ## 8. Mapa de fases
 

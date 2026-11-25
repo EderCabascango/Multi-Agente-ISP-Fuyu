@@ -12,7 +12,7 @@ from tests.conftest import CLAVE_FUYU
 def test_contrato_publicado_esta_al_dia():
     publicado = json.loads(DESTINO.read_text(encoding="utf-8"))
     assert publicado == json.loads(json.dumps(contrato())), (
-        "docs/contrato-erp.openapi.json está desactualizado: ejecute  python -m fuyu.erp.exportar"
+        "docs/contrato_erp.openapi.json está desactualizado: ejecute  python -m fuyu.erp.exportar"
     )
 
 

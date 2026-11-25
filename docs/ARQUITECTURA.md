@@ -46,7 +46,7 @@ Un agente nunca importa a otro: se comunican a través del orquestador.
 ## ERP (P1, hecho)
 
 - `fuyu/erp/contrato.py` es la fuente de verdad de lo que el ERP debe exponer; de ahí salen el ERP simulado, el
-  cliente y el OpenAPI que se entrega a Dani (`docs/contrato-erp.openapi.json`). Un test falla si el archivo
+  cliente y el OpenAPI que se entrega a Dani (`docs/contrato_erp.openapi.json`). Un test falla si el archivo
   publicado no coincide con el código.
 - `ClienteErp` es la única forma de leer datos del ISP. GET con reintentos; POST con `Idempotency-Key` (un reintento
   nunca duplica un pago, ticket u orden); `PATCH` de decisión de pago sin reintentos.

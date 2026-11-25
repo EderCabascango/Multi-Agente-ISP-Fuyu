@@ -3,7 +3,7 @@
 Es la fuente de verdad de lo que el ERP debe exponer. De aquí salen:
   - el ERP simulado (fuyu/erp/mock), que lo implementa de referencia,
   - el cliente HTTP (fuyu/erp/cliente.py), que lo consume,
-  - docs/contrato-erp.openapi.json, el documento que se entrega al equipo del ERP.
+  - docs/contrato_erp.openapi.json, el documento que se entrega al equipo del ERP.
 
 Reglas generales: fechas en ISO 8601 con zona; montos en USD con 2 decimales; ids como enteros;
 textos en español. El ERP resuelve el ISP (tenant) a partir de la clave de API.

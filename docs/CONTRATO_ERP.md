@@ -5,7 +5,7 @@
 Este documento fija lo que el ERP debe exponer para que los agentes (A1 asistente interno, A2 soporte y pagos,
 A3 ventas) funcionen. Es la concreción de la tabla §2.3 del documento técnico de arquitectura.
 
-- **Especificación formal:** [`contrato-erp.openapi.json`](contrato-erp.openapi.json) (OpenAPI 3.1; se puede abrir
+- **Especificación formal:** [`contrato_erp.openapi.json`](contrato_erp.openapi.json) (OpenAPI 3.1; se puede abrir
   en Swagger Editor o importar en Postman). Se genera del código, así que no se desactualiza.
 - **Implementación de referencia:** el ERP simulado de este repo implementa cada endpoint con datos de ejemplo.
   Sirve para ver las respuestas exactas y como casos de prueba:

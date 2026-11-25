@@ -119,7 +119,7 @@ miércoles 11 de noviembre de 2026, 08:00 hora de Ecuador.
 ## ERP
 
 Los agentes leen y escriben datos del ISP solo a través de la API del ERP, descrita en el contrato
-[docs/CONTRATO_ERP.md](docs/CONTRATO_ERP.md) (especificación en `docs/contrato-erp.openapi.json`, generada con
+[docs/CONTRATO_ERP.md](docs/CONTRATO_ERP.md) (especificación en `docs/contrato_erp.openapi.json`, generada con
 `python -m fuyu.erp.exportar`).
 
 - `fuyu/erp/contrato.py`: modelos del contrato. `fuyu/erp/cliente.py`: `ClienteErp` (reintentos, `Idempotency-Key`).

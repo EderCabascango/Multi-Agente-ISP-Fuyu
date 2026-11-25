@@ -10,6 +10,8 @@ pasar solo lo que el proveedor admite y el resto se rechaza con un error claro (
 
 import logging
 import subprocess
+import tempfile
+from pathlib import Path
 from shutil import which as _which
 
 log = logging.getLogger(__name__)
@@ -43,16 +45,21 @@ def normalizar(contenido: bytes, mime: str, timeout: float = TIMEOUT_S) -> tuple
         if base in ACEPTADOS_SIN_CONVERTIR:
             return contenido, mime
         raise AudioNoSoportado(f"Formato {base or 'desconocido'} sin ffmpeg para convertirlo")
-    try:
-        r = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-protocol_whitelist", "pipe",
-             "-i", "pipe:0", "-vn", "-t", str(MAX_SEGUNDOS), "-ac", "1", "-ar", "16000", "-f", "wav", "pipe:1"],
-            input=contenido, capture_output=True, timeout=timeout, check=False)
-    except (subprocess.TimeoutExpired, OSError) as e:
-        raise AudioNoSoportado(f"ffmpeg no pudo procesar el audio: {e}") from e
-    if r.returncode != 0 or not r.stdout:
+    # La entrada va por stdin (nunca una ruta del servidor) pero la salida se escribe a un archivo temporal: por una tubería ffmpeg no
+    # puede volver atrás a corregir el tamaño del encabezado WAV y deja uno inválido que algunos lectores rechazan.
+    with tempfile.TemporaryDirectory(prefix="fuyu-audio-") as carpeta:
+        salida = Path(carpeta) / "salida.wav"
+        try:
+            r = subprocess.run(
+                ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-protocol_whitelist", "pipe",
+                 "-i", "pipe:0", "-vn", "-t", str(MAX_SEGUNDOS), "-ac", "1", "-ar", "16000", "-f", "wav", "-y", str(salida)],
+                input=contenido, capture_output=True, timeout=timeout, check=False)
+        except (subprocess.TimeoutExpired, OSError) as e:
+            raise AudioNoSoportado(f"ffmpeg no pudo procesar el audio: {e}") from e
+        datos = salida.read_bytes() if r.returncode == 0 and salida.exists() else b""
+    if not datos:
         log.warning("ffmpeg falló con un audio %s: %s", base, r.stderr.decode(errors="replace")[:200])
         raise AudioNoSoportado("ffmpeg no pudo convertir el audio")
-    if len(r.stdout) > MAX_SALIDA_BYTES:
+    if len(datos) > MAX_SALIDA_BYTES:
         raise AudioNoSoportado("El audio convertido es demasiado grande")
-    return r.stdout, "audio/wav"
+    return datos, "audio/wav"
