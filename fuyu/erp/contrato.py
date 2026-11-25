@@ -233,6 +233,14 @@ class OrdenInstalacion(_Modelo):
     creado: datetime
 
 
+class HorarioInstalacion(_Modelo):
+    """Una visita de instalación que el ERP puede agendar (disponibilidad de técnicos)."""
+
+    zona: str
+    inicio: datetime
+    fin: datetime
+
+
 # ---------- Usuarios del ERP (A1) ----------
 
 class UsuarioERP(_Modelo):

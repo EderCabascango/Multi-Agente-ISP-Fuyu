@@ -13,6 +13,7 @@ from fuyu.erp.contrato import (
     DecisionPago,
     EstadoCuenta,
     Factura,
+    HorarioInstalacion,
     Incidente,
     OrdenInstalacion,
     OrdenInstalacionIn,
@@ -328,11 +329,30 @@ class BaseErp:
         self.prospectos[p.id] = p
         return p
 
+    def horarios_instalacion(self, zona: str, desde: date | None) -> list[HorarioInstalacion]:
+        """Dos ventanas por día hábil (09:00-11:00 y 14:00-16:00), a partir de mañana, sin las ya tomadas."""
+        z = next((n[1] for n in self.naps if _normal(zona) in _normal(n[1]) or _normal(n[1]) in _normal(zona)), None)
+        if z is None:
+            return []
+        ecuador = timezone(timedelta(hours=-5))
+        tomadas = {o.fecha_visita for o in self.ordenes.values() if o.fecha_visita}
+        dia, res = max(desde or self.hoy() + timedelta(days=1), self.hoy() + timedelta(days=1)), []
+        while len(res) < 8 and dia < self.hoy() + timedelta(days=15):
+            if dia.weekday() < 5:
+                for h in (9, 14):
+                    ini = datetime(dia.year, dia.month, dia.day, h, tzinfo=ecuador)
+                    if ini not in tomadas:
+                        res.append(HorarioInstalacion(zona=z, inicio=ini, fin=ini + timedelta(hours=2)))
+            dia += timedelta(days=1)
+        return res[:8]
+
     def crear_orden(self, d: OrdenInstalacionIn) -> OrdenInstalacion:
         if d.prospecto_id not in self.prospectos:
             raise NoExiste("Prospecto no encontrado")
         if d.plan_id not in {p.id for p in self.planes_vigentes()}:
             raise Invalido("El plan no existe o ya no está vigente")
+        if d.fecha_visita and d.fecha_visita in {o.fecha_visita for o in self.ordenes.values()}:
+            raise Conflicto("Ese horario de instalación ya fue tomado")
         o = OrdenInstalacion(
             id=self._siguiente("orden"), estado="agendada" if d.fecha_visita else "pendiente", creado=self.ahora(),
             **d.model_dump(),

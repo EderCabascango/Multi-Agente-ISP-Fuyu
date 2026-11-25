@@ -398,6 +398,32 @@
         "title": "Factura",
         "type": "object"
       },
+      "HorarioInstalacion": {
+        "description": "Una visita de instalación que el ERP puede agendar (disponibilidad de técnicos).",
+        "properties": {
+          "fin": {
+            "format": "date-time",
+            "title": "Fin",
+            "type": "string"
+          },
+          "inicio": {
+            "format": "date-time",
+            "title": "Inicio",
+            "type": "string"
+          },
+          "zona": {
+            "title": "Zona",
+            "type": "string"
+          }
+        },
+        "required": [
+          "zona",
+          "inicio",
+          "fin"
+        ],
+        "title": "HorarioInstalacion",
+        "type": "object"
+      },
       "Incidente": {
         "properties": {
           "descripcion": {
@@ -1978,6 +2004,109 @@
         "summary": "Incidentes masivos activos",
         "tags": [
           "soporte"
+        ]
+      }
+    },
+    "/instalaciones/disponibilidad": {
+      "get": {
+        "description": "Ventanas de visita con técnico libre (máximo 8). El agente ofrece una y la envía en `fecha_visita` de la orden.",
+        "operationId": "disponibilidad_instalaciones_disponibilidad_get",
+        "parameters": [
+          {
+            "description": "La zona que devolvió la verificación de cobertura",
+            "in": "query",
+            "name": "zona",
+            "required": true,
+            "schema": {
+              "description": "La zona que devolvió la verificación de cobertura",
+              "title": "Zona",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Primer día a considerar; por defecto, mañana",
+            "in": "query",
+            "name": "desde",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Primer día a considerar; por defecto, mañana",
+              "title": "Desde"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/HorarioInstalacion"
+                  },
+                  "title": "Response Disponibilidad Instalaciones Disponibilidad Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorERP"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        },
+        "security": [
+          {
+            "APIKeyHeader": []
+          }
+        ],
+        "summary": "Horarios de instalación disponibles",
+        "tags": [
+          "ventas"
         ]
       }
     },

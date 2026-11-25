@@ -21,6 +21,7 @@ from fuyu.erp.contrato import (
     DecisionPago,
     ErrorERP,
     EstadoCuenta,
+    HorarioInstalacion,
     Incidente,
     OrdenInstalacion,
     OrdenInstalacionIn,
@@ -155,6 +156,13 @@ def crear_app_mock(clave: str = CLAVE_MOCK, hoy=date.today) -> FastAPI:
     @app.post("/prospectos", response_model=Prospecto, status_code=201, tags=["ventas"])
     def crear_prospecto(datos: ProspectoIn, idempotency_key: str | None = Header(None)):
         return idempotente(idempotency_key, "prospecto", lambda: erp.crear_prospecto(datos))
+
+    @app.get("/instalaciones/disponibilidad", response_model=list[HorarioInstalacion], tags=["ventas"],
+             summary="Horarios de instalación disponibles")
+    def disponibilidad(zona: str = Query(description="La zona que devolvió la verificación de cobertura"),
+                       desde: date | None = Query(None, description="Primer día a considerar; por defecto, mañana")):
+        """Ventanas de visita con técnico libre (máximo 8). El agente ofrece una y la envía en `fecha_visita` de la orden."""
+        return erp.horarios_instalacion(zona, desde)
 
     @app.post("/ordenes-instalacion", response_model=OrdenInstalacion, status_code=201, tags=["ventas"])
     def crear_orden(datos: OrdenInstalacionIn, idempotency_key: str | None = Header(None)):

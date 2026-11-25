@@ -32,7 +32,7 @@ def test_cada_agente_ve_solo_sus_herramientas(gateway):
         "identificar_cliente", "consultar_estado_cuenta", "consultar_servicio", "consultar_incidentes",
         "crear_ticket", "consultar_ticket", "buscar_conocimiento"}
     assert nombres(gateway("ventas")) == {"listar_planes", "consultar_cobertura", "crear_prospecto", "crear_orden_instalacion",
-                                     "buscar_conocimiento"}
+                                     "buscar_conocimiento", "consultar_horarios_instalacion"}
 
 
 def test_ningun_agente_puede_aprobar_ni_rechazar_pagos():

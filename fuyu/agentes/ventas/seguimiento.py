@@ -1,0 +1,56 @@
+"""Seguimiento automático: si un prospecto dejó la venta a medias, se le escribe una sola vez para retomarla.
+
+Solo dentro de la ventana de 24 h de WhatsApp (después haría falta una plantilla aprobada por Meta) y de día.
+"""
+
+import logging
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from fuyu.canales.whatsapp.cliente import ErrorWhatsApp, FabricaClientes
+from fuyu.canales.whatsapp.mensajes import Texto
+from fuyu.canales.whatsapp.procesador import registrar_saliente
+from fuyu.nucleo.config import get_settings
+from fuyu.nucleo.modelos import Contacto, Tenant
+
+log = logging.getLogger(__name__)
+
+ESPERA_MINIMA = timedelta(hours=2)  # antes de eso, probablemente sigue pensándolo
+VENTANA = timedelta(hours=23)  # la de WhatsApp es de 24 h; con un margen
+HORA_INICIO, HORA_FIN = 8, 20  # hora local del negocio
+
+MENSAJE = ("Hola, mi estimado/a 😊 Quedé pendiente de ayudarle con su instalación de internet. "
+           "¿Desea que continuemos? Si tiene alguna duda sobre los planes, con gusto le ayudo.")
+
+
+def pendientes(db: Session, ahora: datetime) -> list[tuple[Contacto, Tenant]]:
+    return list(db.execute(
+        select(Contacto, Tenant).join(Tenant, Tenant.id == Contacto.tenant_id).where(
+            Tenant.activo.is_(True), Tenant.agentes.any("ventas"),
+            Contacto.agente_activo == "ventas", Contacto.modo == "bot",
+            Contacto.ventas_orden_en.is_(None), Contacto.seguimiento_en.is_(None),
+            Contacto.ultimo_mensaje_entrante <= ahora - ESPERA_MINIMA,
+            Contacto.ultimo_mensaje_entrante >= ahora - VENTANA,
+        )).all())
+
+
+def enviar_seguimientos(db: Session, ahora: datetime, fabrica: FabricaClientes) -> int:
+    local = ahora.astimezone(ZoneInfo(get_settings().tz_negocio))
+    if not HORA_INICIO <= local.hour < HORA_FIN:
+        return 0
+    enviados = 0
+    for contacto, tenant in pendientes(db, ahora):
+        saliente, wamid, error = Texto(texto=MENSAJE), None, None
+        try:
+            wamid = fabrica(tenant).enviar(contacto.telefono, saliente)
+        except ErrorWhatsApp as e:
+            error = str(e)
+            log.error("No se pudo enviar el seguimiento al contacto %s: %s", contacto.id, e)
+        registrar_saliente(db, tenant, contacto, saliente, wamid, error)
+        contacto.seguimiento_en = ahora  # una sola vez, aun si falló: no insistir
+        db.commit()
+        enviados += error is None
+    return enviados

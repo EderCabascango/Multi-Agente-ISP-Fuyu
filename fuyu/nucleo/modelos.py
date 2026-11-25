@@ -82,6 +82,9 @@ class Contacto(PorTenant, Base):
     traspaso_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Último agente que atendió: ayuda a seguir la conversación ("ok, gracias" no cambia de tema).
     agente_activo: Mapped[str | None] = mapped_column(String(30))
+    # Ventas: cuándo se creó su orden de instalación (ya no necesita seguimiento) y cuándo se le escribió para retomar.
+    ventas_orden_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    seguimiento_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Para la ventana de 24 h de WhatsApp.
     ultimo_mensaje_entrante: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

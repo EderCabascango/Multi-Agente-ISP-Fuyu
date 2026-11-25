@@ -51,6 +51,7 @@ La columna **Fase** indica cuándo los necesitamos (ver plan de implementación)
 | `POST /auditoria` | Registrar toda acción de un agente | todos | 1 |
 | `GET /planes` | Planes **vigentes** | A3, A1 | 4 |
 | `GET /cobertura?latitud=&longitud=` o `?sector=` | ¿Hay cobertura? NAP más cercana **con puertos libres**, distancia, planes ofrecibles | A3 | 4 |
+| `GET /instalaciones/disponibilidad?zona=&desde=` | Ventanas de visita con técnico libre (máx. 8) para agendar la instalación al cerrar la venta | A3 | 9 |
 | `POST /prospectos` · `POST /ordenes-instalacion` | Alta del prospecto y orden de instalación (`pendiente`, o `agendada` si trae fecha de visita) | A3 | 4 |
 
 Detalles que importan:

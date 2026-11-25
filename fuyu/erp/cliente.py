@@ -8,6 +8,7 @@ import logging
 import time
 import uuid
 from collections.abc import Callable
+from datetime import date
 from functools import lru_cache
 from typing import Any, TypeVar
 
@@ -21,6 +22,7 @@ from fuyu.erp.contrato import (
     Cobertura,
     DecisionPago,
     EstadoCuenta,
+    HorarioInstalacion,
     Incidente,
     OrdenInstalacion,
     OrdenInstalacionIn,
@@ -165,6 +167,10 @@ class ClienteErp:
     # ---- Ventas ----
     def crear_prospecto(self, prospecto: ProspectoIn, *, clave_idempotencia: str | None = None) -> Prospecto:
         return self._post("/prospectos", prospecto, Prospecto, clave_idempotencia)
+
+    def horarios_instalacion(self, zona: str, desde: date | None = None) -> list[HorarioInstalacion]:
+        return self._get("/instalaciones/disponibilidad", list[HorarioInstalacion], zona=zona,
+                         desde=desde.isoformat() if desde else None)
 
     def crear_orden(self, orden: OrdenInstalacionIn, *, clave_idempotencia: str | None = None) -> OrdenInstalacion:
         return self._post("/ordenes-instalacion", orden, OrdenInstalacion, clave_idempotencia)

@@ -204,11 +204,29 @@ class EntradaOrden(Entrada):
     fecha_visita: datetime | None = Field(default=None, description="Solo si ya se acordó con el cliente")
 
 
+class EntradaHorarios(Entrada):
+    zona: str = Field(min_length=2, max_length=80, description="La zona que devolvió consultar_cobertura")
+    desde: date | None = Field(default=None, description="Primer día a considerar (por defecto, mañana)")
+
+
+def _horarios(erp: ClienteErp, e: EntradaHorarios, ctx) -> Any:
+    return _dump(erp.horarios_instalacion(e.zona, e.desde))
+
+
 def _crear_orden(erp: ClienteErp, e: EntradaOrden, ctx) -> Any:
     if ctx.prospecto_id is None:
         raise ErrorHerramienta("prospecto_no_registrado", "Primero registre al prospecto con crear_prospecto")
+    plan = next((p for p in erp.planes() if p.id == e.plan_id and p.vigente), None)
+    if plan is None:
+        raise ErrorHerramienta("plan_no_vigente", "Ese plan no existe o ya no está vigente: ofrezca uno de listar_planes")
+    if plan.tipo == "empresa":  # los planes empresariales se negocian con una persona (§5.3 del documento técnico)
+        raise ErrorHerramienta("requiere_humano", "Los planes empresariales los cierra una persona del equipo: "
+                               "use pasar_a_humano con el motivo")
     orden = OrdenInstalacionIn(prospecto_id=ctx.prospecto_id, **e.model_dump())
-    return _dump(erp.crear_orden(orden, clave_idempotencia=ctx.clave_idempotencia))
+    creada = erp.crear_orden(orden, clave_idempotencia=ctx.clave_idempotencia)
+    if ctx.contacto is not None:
+        ctx.contacto.ventas_orden_en = datetime.now().astimezone()  # ya no necesita seguimiento
+    return _dump(creada)
 
 
 # ---------- Base de conocimiento ----------
@@ -318,11 +336,15 @@ CATALOGO: dict[str, Herramienta] = {
         _h("consultar_cobertura",
            "Si hay cobertura en una ubicación (latitud y longitud) o sector, y qué planes se pueden ofrecer.",
            EntradaCobertura, ["ventas"], _cobertura),
+        _h("consultar_horarios_instalacion",
+           "Horarios disponibles para la visita de instalación en una zona con cobertura. Ofrezca máximo tres al cliente.",
+           EntradaHorarios, ["ventas"], _horarios),
         _h("crear_prospecto",
            "Registra en el ERP a la persona interesada en contratar. El teléfono es el de la conversación.",
            EntradaProspecto, ["ventas"], _crear_prospecto, escribe=True),
         _h("crear_orden_instalacion",
-           "Crea la orden de instalación del prospecto registrado en esta conversación.",
+           "Crea la orden de instalación del prospecto registrado en esta conversación. Con `fecha_visita` (uno de los "
+           "horarios ofrecidos y elegido por el cliente) queda agendada.",
            EntradaOrden, ["ventas"], _crear_orden, escribe=True),
     ]
 }

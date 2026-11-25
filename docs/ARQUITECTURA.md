@@ -188,6 +188,17 @@ duplicado (`incidente_activo`). Los de facturación sí se permiten. `ticket.cer
 - **Memoria:** los últimos 8 turnos de la misma sesión y el mismo usuario (`asistente_turnos`); no se mezcla entre personas.
 - **Valoración:** `POST /asistente/respuestas/{id}/valoracion` (1 / -1) solo de quien recibió la respuesta.
 
+## Ventas de ISP (P9, hecho)
+
+Flujo del agente de ventas (§5.2): calificación → plan (`listar_planes` + documentos vigentes) → cobertura → datos del
+prospecto → `crear_prospecto` → horarios (`consultar_horarios_instalacion`, nuevo en el contrato: `GET /instalaciones/disponibilidad`)
+→ `crear_orden_instalacion` con `fecha_visita` (queda `agendada`; un horario ya tomado devuelve 409).
+- **Guardas de la plataforma:** un plan de empresa no se cierra solo (`requiere_humano`) y un plan inexistente o descontinuado se
+  rechaza (`plan_no_vigente`); el agente nunca vende lo que el ERP no lista.
+- **Seguimiento automático** (`agentes/ventas/seguimiento.py`, lo ejecuta `fuyu.tareas`): al prospecto con `agente_activo=ventas`, sin
+  orden, que escribió hace entre 2 y 23 h, se le escribe **una sola vez** y solo entre 08:00 y 20:00 hora local (dentro de la ventana de 24 h).
+- La foto de la planilla de servicios todavía no se lee: el agente avisa que la revisará el técnico.
+
 ## Deuda conocida
 
 | Tema | Situación | Se resuelve en |
