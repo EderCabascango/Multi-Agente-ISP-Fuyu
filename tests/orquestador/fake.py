@@ -8,7 +8,8 @@ from fuyu.orquestador.llm import LlamadaHerramienta, RespuestaLLM
 
 def clasif(intencion: str, confianza: float = 0.95, enojo: bool = False, motivo: str = "") -> RespuestaLLM:
     return RespuestaLLM(texto=json.dumps(
-        {"intencion": intencion, "confianza": confianza, "enojo": enojo, "motivo": motivo}))
+        {"intencion": intencion, "confianza": confianza, "enojo": enojo, "motivo": motivo,
+         "pide_persona": intencion == "humano"}))
 
 
 def dice(texto: str) -> RespuestaLLM:

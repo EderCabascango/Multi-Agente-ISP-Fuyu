@@ -8,7 +8,7 @@ from fuyu.gateway.externos import envolver, envolver_campos
 from fuyu.nucleo.modelos import Contacto
 from tests.agentes.asistente.test_asistente import ADMIN, COBRADOR, asistente, preguntar  # noqa: F401  (fixtures y ayudas)
 from tests.conftest import AHORA, tenant_id
-from tests.gateway.conftest import contacto, gateway, tenant  # noqa: F401  (fixtures)
+from tests.gateway.conftest import contacto, gateway, tenant, verificar  # noqa: F401  (fixtures)
 from tests.orquestador.conftest import erp_mock  # noqa: F401
 from tests.orquestador.fake import ModeloFalso, dice, llama
 
@@ -112,6 +112,6 @@ def test_los_agentes_de_clientes_no_reciben_el_formato_del_asistente(gateway, er
     from fuyu.erp.contrato import TicketIn
     ticket = erp_mock.crear_ticket(TicketIn(cliente_id=1, categoria="otro", resumen="Resumen normal de un ticket"))
     gw = gateway("soporte")
-    gw.ejecutar("identificar_cliente")
+    verificar(gw)
     r = gw.ejecutar("consultar_ticket", {"ticket_id": ticket.id})
     assert r.ok and ABRE not in r.a_texto()  # la delimitación es del asistente interno; no cambia lo demás

@@ -6,6 +6,7 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from typing import Any
 
 from pydantic import ValidationError
@@ -22,16 +23,28 @@ from fuyu.erp.cliente import (
     FabricaErp,
     erp_de_tenant,
 )
+from fuyu.canales.whatsapp.cliente import ClienteWhatsApp
 from fuyu.erp.contrato import AuditoriaIn, UsuarioERP
 from fuyu.gateway.catalogo import CATALOGO
 from fuyu.gateway.herramienta import ErrorHerramienta, Herramienta, Resultado
 from fuyu.gateway.externos import envolver_campos
 from fuyu.gateway.modelos import LlamadaHerramienta
+from fuyu.identidad import servicio as identidad
+from fuyu.identidad.modelos import Verificacion
 from fuyu.gateway.redaccion import redactar, redactar_texto
 from fuyu.nucleo.modelos import Contacto, Tenant
 
 log = logging.getLogger(__name__)
 _MAX_DETALLE = 500
+_FALTA_NIVEL = {
+    identidad.NUMERO: ("No se pudo identificar al cliente. Pídale solo la cédula del titular y use "
+                       "verificar_cedula. No dé ningún dato del cliente ni diga si existe."),
+    identidad.BASICA: ("Para esto se necesita verificar la cédula del titular con verificar_cedula (el número de WhatsApp solo no "
+                       "basta). No dé ningún dato del cliente ni diga si existe."),
+    identidad.FUERTE: ("Para dar saldos, deudas o montos hacen falta DOS pasos: la cédula del titular (verificar_cedula) y un código "
+                       "enviado a su WhatsApp registrado (solicitar_codigo, luego confirmar_codigo). Explíqueselo con amabilidad y "
+                       "mientras tanto no mencione montos, meses ni facturas: solo que su pago queda en revisión."),
+}
 
 
 @dataclass
@@ -42,7 +55,12 @@ class Contexto:
     agente: str
     conversacion: str
     contacto: Contacto | None = None
-    cliente_id: int | None = None  # se llena con identificar_cliente
+    cliente_id: int | None = None  # solo tras verificar al menos con la cédula (verificar_cedula): el número NO basta
+    nivel: str = identidad.NINGUNO  # nivel de verificación de quien escribe: ninguno | basica | fuerte
+    verificacion: Verificacion | None = None  # a quién se verificó, qué dijo ser y desde qué número
+    ahora: datetime | None = None  # el reloj de la conversación (la hora del mensaje); None = el real
+    whatsapp: ClienteWhatsApp | None = None  # para enviar el código de un solo uso
+    al_verificar: Callable[[], str | None] | None = None  # se llama al verificar la cédula (p. ej. completar un comprobante)
     prospecto_id: int | None = None  # se llena con crear_prospecto
     clave_idempotencia: str | None = None  # la fija el gateway en cada llamada
     # Comprobante leído y validado por la plataforma (PagoIn sin cliente_id), a la espera de que el cliente confirme.
@@ -52,6 +70,9 @@ class Contexto:
     db: Session | None = None  # lo fija el gateway
     embeber: Callable[[list[str]], list[list[float]]] | None = None  # embeddings, para la base de conocimiento
     fuentes: list[dict[str, Any]] = field(default_factory=list)  # de dónde salió lo que se respondió (citas)
+
+    def reloj(self) -> datetime:
+        return self.ahora or datetime.now(timezone.utc)
 
 
 class ToolGateway:
@@ -105,8 +126,10 @@ class ToolGateway:
             entrada = herramienta.entrada.model_validate(argumentos)
         except ValidationError as e:
             return _falla("argumentos_invalidos", _resumen_validacion(e)), "error"
+        if not identidad.alcanza(ctx.nivel, herramienta.nivel_minimo):
+            return _falla("verificacion_requerida", _FALTA_NIVEL[herramienta.nivel_minimo]), "denegado"
         if herramienta.requiere_cliente and ctx.cliente_id is None:
-            return _falla("cliente_no_identificado", "Primero identifique al cliente con identificar_cliente"), "error"
+            return _falla("cliente_no_identificado", _FALTA_NIVEL[identidad.NUMERO]), "error"
         try:
             erp = self._fabrica_erp(ctx.tenant) if herramienta.usa_erp else None
         except ErpNoConfigurado:
@@ -167,10 +190,13 @@ class ToolGateway:
                     tenant_id=ctx.tenant.id,
                     contacto_id=ctx.contacto.id if ctx.contacto else None,
                     agente=ctx.agente,
+                    cliente_id=ctx.cliente_id,
+                    nivel=ctx.nivel,
                     herramienta=nombre[:60],
                     conversacion=ctx.conversacion[:64],
                     # Nunca se guarda en claro lo que el cliente o el modelo escribió: puede traer cédula, cuentas o tarjetas.
-                    argumentos=redactar(json.loads(json.dumps(argumentos, default=str))),
+                    argumentos=({"codigo": "***"} if nombre == "confirmar_codigo"
+                                else redactar(json.loads(json.dumps(argumentos, default=str)))),
                     resultado=estado,
                     codigo=r.codigo,
                     detalle=redactar_texto(r.mensaje or "")[:_MAX_DETALLE] or None,

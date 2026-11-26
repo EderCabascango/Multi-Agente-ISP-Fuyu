@@ -9,6 +9,7 @@ from PIL import Image, ImageDraw
 from fuyu.canales.whatsapp.cliente import ClienteSimulado
 from fuyu.canales.whatsapp.mensajes import MensajeEntrante
 from fuyu.nucleo.config import get_settings
+from fuyu.identidad.modelos import Verificacion
 from fuyu.nucleo.modelos import Contacto, Tenant
 from fuyu.orquestador import Orquestador
 from tests.conftest import tenant_id
@@ -84,3 +85,22 @@ def chat(db, isp_completo, erp_mock, wa):  # noqa: F811
             return [r.texto for r in self.orq.responder(db, db.get(Tenant, tenant_id()), c, mensaje)]
 
     return Chat
+
+
+@pytest.fixture
+def verificado(db, isp_completo):  # noqa: F811
+    """verificado(telefono, cliente_id, fuerte=False): deja a ese contacto ya verificado (cédula y, si se pide, código)."""
+
+    def crear(telefono: str = MARIA, cliente_id: int = 1, *, fuerte: bool = False, relacion: str = "titular") -> Verificacion:
+        c = db.query(Contacto).filter_by(tenant_id=tenant_id(), telefono=telefono).first()
+        if c is None:
+            c = Contacto(tenant_id=tenant_id(), telefono=telefono)
+            db.add(c)
+            db.commit()
+        v = Verificacion(tenant_id=tenant_id(), contacto_id=c.id, cliente_id=cliente_id, relacion=relacion, coincide_numero=True,
+                         basica_en=AHORA, fuerte_en=AHORA if fuerte else None, actualizado=AHORA)
+        db.add(v)
+        db.commit()
+        return v
+
+    return crear

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from fuyu.agentes.pagos.modelos import Comprobante
 from fuyu.canales.whatsapp.mensajes import MensajeEntrante
 from fuyu.nucleo.modelos import Tenant
-from tests.agentes.pagos.conftest import MARIA, chat, cuentas, lectura, wa  # noqa: F401  (fixtures)
+from tests.agentes.pagos.conftest import MARIA, chat, cuentas, lectura, verificado, wa  # noqa: F401  (fixtures)
 from tests.conftest import tenant_id
 from tests.orquestador.conftest import erp_mock, isp_completo  # noqa: F401
 from tests.orquestador.fake import ModeloFalso, dice
@@ -28,19 +28,22 @@ def enviar(c, recibido, fecha, db) -> dict:
     return {h["codigo"] for h in fila.validaciones["hallazgos"]}
 
 
-def test_a_las_9_de_la_noche_en_ecuador_el_dia_sigue_siendo_el_de_hoy(chat, db, cuentas):  # noqa: F811
+def test_a_las_9_de_la_noche_en_ecuador_el_dia_sigue_siendo_el_de_hoy(chat, db, cuentas, verificado):  # noqa: F811
+    verificado()
     c = chat(ModeloFalso())
     codigos = enviar(c, NOCHE_EC, "2026-11-11", db)  # el pago de hoy (hora local)
     assert "fecha_futura" not in codigos and "fecha_antigua" not in codigos
 
 
-def test_con_la_fecha_de_utc_seria_un_falso_negativo_de_fecha_futura(chat, db, cuentas):  # noqa: F811
+def test_con_la_fecha_de_utc_seria_un_falso_negativo_de_fecha_futura(chat, db, cuentas, verificado):  # noqa: F811
+    verificado()
     """El 12-nov todavía no existe en Ecuador a las 21:00 del 11-nov: un comprobante con esa fecha es del futuro."""
     codigos = enviar(chat(ModeloFalso()), NOCHE_EC, "2026-11-12", db)
     assert "fecha_futura" in codigos
 
 
-def test_cada_isp_usa_su_zona(chat, db, cuentas):  # noqa: F811
+def test_cada_isp_usa_su_zona(chat, db, cuentas, verificado):  # noqa: F811
+    verificado()
     db.get(Tenant, tenant_id()).zona_horaria = "Asia/Tokyo"  # en ese instante allá ya es 12-nov 11:00
     db.commit()
     codigos = enviar(chat(ModeloFalso()), NOCHE_EC, "2026-11-12", db)

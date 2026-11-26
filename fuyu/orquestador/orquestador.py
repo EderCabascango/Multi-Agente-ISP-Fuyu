@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from fuyu.agentes.base import SOLO_TEXTO
 from fuyu.agentes.pagos import servicio as pagos
 from fuyu.canales.whatsapp.cliente import ErrorWhatsApp, FabricaClientes, cliente_de_tenant
-from fuyu.canales.whatsapp.mensajes import MensajeEntrante, Saliente, Texto
+from fuyu.canales.whatsapp.mensajes import MensajeEntrante, Saliente, Texto, formato_whatsapp
 from fuyu.canales.whatsapp.modelos import Mensaje
 from fuyu.erp.cliente import FabricaErp, erp_de_tenant
 from fuyu.nucleo.config import Settings, get_settings
@@ -36,8 +36,8 @@ AVISO_PRIVACIDAD = (
     "{politica} Puede pedirnos en cualquier momento que borremos sus datos.")
 POLITICA_CON_ENLACE = "Nuestra política de privacidad: {url}."
 POLITICA_SIN_ENLACE = "Si desea conocer nuestra política de privacidad, solicítela por este chat."
-ERROR_TECNICO = ("Disculpe, mi estimado/a, tengo un inconveniente técnico en este momento. Una persona de nuestro "
-                 "equipo le atenderá por este chat. 🙏")
+ERROR_TECNICO = ("Disculpe, mi estimado/a, tengo un inconveniente técnico en este momento. Intente de nuevo en un "
+                 "momento; dejé anotado su caso para que una persona de nuestro equipo lo revise. 🙏")
 
 
 class Orquestador:
@@ -90,6 +90,9 @@ class Orquestador:
         if mensaje.texto is None and not (es_comprobante or es_voz):
             return [Texto(texto=SOLO_TEXTO)]  # stickers, videos, documentos...
 
+        if "pagos" in tenant.agentes and pagos.es_pie_del_comprobante(db, tenant.id, contacto.id, mensaje):
+            return []  # «pago de noviembre» escrito justo tras la foto: ya se respondió a la foto; queda en el historial
+
         conversacion = f"{tenant.slug}-{contacto.id}-{mensaje.recibido:%Y%m%d}"
         with trazas.traza(tenant_slug=tenant.slug, contacto_id=contacto.id, conversacion=conversacion,
                           entrada=mensaje.texto or f"[{mensaje.tipo}]") as registrar:
@@ -101,11 +104,17 @@ class Orquestador:
                 final = {"traspaso": "Error técnico del modelo o de la plataforma", "respuesta": None, "tecnico": True}
 
             motivo = final.get("traspaso")
-            textos = [final["respuesta"]] if final.get("respuesta") else []
-            if motivo:
-                aviso = (ERROR_TECNICO if final.get("tecnico") else
-                         traspaso.AVISO_MOLESTO if final.get("enojo") else traspaso.AVISO)
+            textos = [formato_whatsapp(final["respuesta"])] if final.get("respuesta") else []
+            if motivo and (final.get("silenciar") or final.get("enojo")):  # lo pidió, está molesto o es legal: el bot calla
+                aviso = traspaso.AVISO_MOLESTO if final.get("enojo") else traspaso.AVISO
                 salida = self._pasar_a_humano(db, tenant, contacto, motivo, mensaje, *textos, aviso)
+            elif motivo:  # una persona debe revisarlo, pero el bot sigue atendiendo
+                db.commit()
+                if traspaso.anotar_para_revision(db, contacto, motivo, mensaje.recibido):
+                    avisos.notificar_traspaso(tenant, contacto, motivo)
+                if final.get("tecnico"):
+                    textos = [ERROR_TECNICO]
+                salida = [Texto(texto=t) for t in textos or [traspaso.AVISO_REVISION]]
             else:
                 db.commit()  # agente_activo
                 salida = [Texto(texto=t) for t in textos]
@@ -149,7 +158,7 @@ class Orquestador:
         previo = historial(db, tenant.id, contacto.id, excepto_wamid=mensaje.message_id,
                            limite=self._settings.historial_mensajes)
         grafo = construir_grafo(Dependencias(db, tenant, contacto, self._llm, self._fabrica_erp, self._settings,
-                                             conversacion, mensaje.recibido))
+                                             conversacion, mensaje.recibido, fabrica_whatsapp=self._fabrica_whatsapp))
         estado = {"texto": mensaje.texto or "[El cliente envió la imagen de un comprobante de pago]", "historial": previo}
         if forzar_agente:
             estado["agente"] = forzar_agente

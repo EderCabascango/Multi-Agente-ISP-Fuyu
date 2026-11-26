@@ -18,6 +18,9 @@ class LlamadaHerramienta(PorTenant, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     contacto_id: Mapped[int | None] = mapped_column(ForeignKey("contactos.id", ondelete="SET NULL"))
     agente: Mapped[str] = mapped_column(String(30))
+    # A quién se refería la acción y con qué nivel de verificación se hizo (auditoría por conversación).
+    cliente_id: Mapped[int | None] = mapped_column(Integer)
+    nivel: Mapped[str | None] = mapped_column(String(10))
     herramienta: Mapped[str] = mapped_column(String(60))
     conversacion: Mapped[str] = mapped_column(String(64), index=True)
     argumentos: Mapped[dict] = mapped_column(JSONB, default=dict)

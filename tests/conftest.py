@@ -29,6 +29,10 @@ os.environ.update(
     WHATSAPP_VERIFY_TOKEN="verificar-de-test",
 )
 
+from fuyu.nucleo.config import Settings  # noqa: E402
+
+Settings.model_config["env_file"] = None  # los tests no leen el .env del desarrollador (claves y proveedores reales)
+
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
@@ -44,6 +48,7 @@ from fuyu.conocimiento import modelos as _modelos_conocimiento  # noqa: E402,F40
 from fuyu.erp import modelos as _modelos_erp  # noqa: E402,F401
 from fuyu.orquestador import modelos as _modelos_orquestador  # noqa: E402,F401
 from fuyu.gateway import modelos as _modelos_gateway  # noqa: E402,F401
+from fuyu.identidad import modelos as _modelos_identidad  # noqa: E402,F401
 from fuyu.main import app  # noqa: E402
 from fuyu.nucleo.db import get_engine, get_sessionmaker  # noqa: E402
 from fuyu.nucleo.modelos import ClaveApi, Tenant  # noqa: E402

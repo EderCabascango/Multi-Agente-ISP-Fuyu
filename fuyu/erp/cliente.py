@@ -63,7 +63,15 @@ class ErpNoConfigurado(RuntimeError):
     """El tenant no tiene url y clave del ERP."""
 
 
-_POR_STATUS = {401: ErpNoAutorizado, 403: ErpNoAutorizado, 404: ErpNoEncontrado, 409: ErpConflicto, 422: ErpDatosInvalidos}
+# 400 y 422 son «datos inválidos»: el contrato usa 422, el ERP real (Django REST) usa 400.
+_POR_STATUS = {
+    400: ErpDatosInvalidos,
+    401: ErpNoAutorizado,
+    403: ErpNoAutorizado,
+    404: ErpNoEncontrado,
+    409: ErpConflicto,
+    422: ErpDatosInvalidos,
+}
 
 
 class ClienteErp:
@@ -185,10 +193,19 @@ class ClienteErp:
 
 
 def _detalle(r: httpx.Response) -> str:
+    """Entiende los dos formatos de error: el del contrato `{"detail": ...}` y el del ERP real
+    `{"error": {"code", "message", "details"}}`."""
     try:
-        d = r.json().get("detail", r.text)
-    except (ValueError, AttributeError):
+        cuerpo = r.json()
+    except ValueError:
         return r.text[:300]
+    if not isinstance(cuerpo, dict):
+        return r.text[:300]
+    error = cuerpo.get("error")
+    if isinstance(error, dict):
+        mensaje = error.get("message") or error.get("code") or r.text
+        return str(mensaje)[:300]
+    d = cuerpo.get("detail", r.text)
     return d if isinstance(d, str) else str(d)[:300]
 
 

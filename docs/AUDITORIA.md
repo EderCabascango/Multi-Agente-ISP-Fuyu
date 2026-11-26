@@ -59,8 +59,18 @@ herramienta más del gateway).
 
 ## 4. Decisiones de seguridad para revisar
 
-1. **El número de WhatsApp es la identidad del cliente.** `identificar_cliente` busca por el teléfono del chat; quien controle ese número (SIM
-   swap, número reciclado) ve la deuda de esa cuenta. Es una decisión de diseño del documento técnico, no una validación fuerte.
+1. **El número de WhatsApp es el canal, no la identidad** (cambiado el 25-nov-2026; antes el teléfono bastaba para ver la deuda). Quien escribe
+   puede ser un familiar. Niveles (`fuyu/identidad/`): *ninguno* (solo información pública); *número* (escribe desde el número registrado
+   de UN cliente: posible titular, puede registrar un pago o abrir un ticket sin dar la cédula, pero no recibe ningún dato); *básica*
+   (la cédula del titular, `verificar_cedula`: lo que necesita un familiar); *fuerte* (cédula + código de un solo uso por WhatsApp al
+   número REGISTRADO del titular: solo así se hablan saldos, deudas y datos confidenciales). Cada herramienta declara su nivel mínimo
+   (`gateway/catalogo.py`). Se guarda aparte quién escribió, qué dijo ser («hijo») y desde qué número; viaja con el pago y el ticket.
+   Anti-enumeración: tras N cédulas erradas el número queda bloqueado un rato y la respuesta es siempre la misma exista o no el cliente.
+   **Límite conocido:** el nivel *número* lo cumple también un chip reciclado o robado (puede registrar pagos pendientes y tickets, nada
+   más), y si quien escribe ES el número registrado el código le llega a él mismo y no protege; haría falta otro canal (p. ej. el correo
+   del cliente). Fuera de las 24 h el código exige una plantilla de autenticación aprobada por Meta (`plantilla_codigo_verificacion`);
+   sin ella el nivel fuerte no está disponible, pero pagos y tickets siguen. Los tiempos (vigencia del nivel, del código, intentos,
+   bloqueo) están en `nucleo/config.py` (`verif_*`), globales por ahora, no por ISP.
 2. **El modelo nunca elige a qué cliente se refiere una acción**: `cliente_id` lo fija la plataforma y los argumentos que lo intentan
    (`extra=forbid`) se rechazan. `decidir_pago` no existe: ningún agente aprueba pagos. Un cliente puede, con prompt injection, hacer que el
    agente llame herramientas de su propio alcance con datos inventados (p. ej. `registrar_pago` por texto con riesgo fijo 50); el límite es

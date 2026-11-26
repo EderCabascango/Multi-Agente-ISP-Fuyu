@@ -10,6 +10,7 @@ from fuyu.erp import modelos as _modelos_erp  # noqa: F401
 from fuyu.orquestador import modelos as _modelos_orquestador  # noqa: F401
 from fuyu.agentes.ventas import modelos as _modelos_ventas  # noqa: F401
 from fuyu.gateway import modelos as _modelos_gateway  # noqa: F401
+from fuyu.identidad import modelos as _modelos_identidad  # noqa: F401
 from fuyu.nucleo import modelos as _modelos_nucleo  # noqa: F401
 from fuyu.canales.whatsapp import modelos as _modelos_whatsapp  # noqa: F401  (registra las tablas en Base.metadata)
 from fuyu.nucleo.config import get_settings

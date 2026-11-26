@@ -13,7 +13,7 @@ from fuyu.gateway import Contexto, ToolGateway
 from fuyu.gateway.catalogo import CATALOGO
 from fuyu.gateway.modelos import LlamadaHerramienta
 from fuyu.nucleo.modelos import Tenant
-from tests.gateway.conftest import CARLOS, MARIA, erp_caido
+from tests.gateway.conftest import CARLOS, MARIA, erp_caido, verificar, verificar_fuerte
 
 PAGO = {"monto": "35.00", "fecha_pago": "2026-11-11", "banco": "Banco Pichincha", "nro_transaccion": "TX-9001"}
 
@@ -26,11 +26,11 @@ def nombres(gw) -> set[str]:
 
 def test_cada_agente_ve_solo_sus_herramientas(gateway):
     assert nombres(gateway("pagos")) == {
-        "identificar_cliente", "consultar_estado_cuenta", "consultar_servicio", "verificar_pago_duplicado", "registrar_pago",
-        "registrar_comprobante", "buscar_conocimiento"}
+        "verificar_cedula", "solicitar_codigo", "confirmar_codigo", "consultar_estado_cuenta", "consultar_servicio",
+        "verificar_pago_duplicado", "registrar_pago", "registrar_comprobante", "buscar_conocimiento"}
     assert nombres(gateway("soporte")) == {
-        "identificar_cliente", "consultar_estado_cuenta", "consultar_servicio", "consultar_incidentes",
-        "crear_ticket", "consultar_ticket", "buscar_conocimiento"}
+        "verificar_cedula", "solicitar_codigo", "confirmar_codigo", "consultar_estado_cuenta", "consultar_servicio",
+        "consultar_incidentes", "crear_ticket", "consultar_ticket", "buscar_conocimiento"}
     assert nombres(gateway("ventas")) == {"listar_planes", "consultar_cobertura", "crear_prospecto", "crear_orden_instalacion",
                                      "buscar_conocimiento", "consultar_horarios_instalacion"}
 
@@ -52,14 +52,14 @@ def test_agente_no_contratado_por_el_isp_no_tiene_herramientas(gateway, db, tena
     db.commit()
     gw = gateway("pagos")
     assert gw.herramientas() == []
-    r = gw.ejecutar("identificar_cliente")
+    r = gw.ejecutar("verificar_cedula", {"cedula": "1802345678"})
     assert (r.ok, r.codigo) == (False, "no_permitido")
 
 
 def test_isp_inactivo_no_ejecuta_nada(gateway, db, tenant):
     tenant.activo = False
     db.commit()
-    assert gateway("pagos").ejecutar("identificar_cliente").codigo == "no_permitido"
+    assert gateway("pagos").ejecutar("verificar_cedula", {"cedula": "1802345678"}).codigo == "no_permitido"
 
 
 def test_herramienta_de_otro_agente_y_desconocida_se_deniegan_y_se_auditan(gateway, db):
@@ -74,38 +74,42 @@ def test_herramienta_de_otro_agente_y_desconocida_se_deniegan_y_se_auditan(gatew
 
 def test_el_modelo_no_puede_elegir_el_cliente(gateway):
     gw = gateway("pagos")
-    gw.ejecutar("identificar_cliente")
+    verificar(gw)
     r = gw.ejecutar("registrar_pago", {**PAGO, "cliente_id": 4})
     assert (r.ok, r.codigo) == (False, "argumentos_invalidos")
     assert "cliente_id" in r.mensaje
 
 
-def test_sin_identificar_no_se_consulta_la_cuenta(gateway):
-    r = gateway("pagos").ejecutar("consultar_estado_cuenta")
-    assert (r.ok, r.codigo) == (False, "cliente_no_identificado")
+def test_sin_verificar_no_se_consulta_nada_del_cliente(gateway):
+    gw = gateway("pagos")
+    for herramienta in ("consultar_estado_cuenta", "consultar_servicio", "verificar_pago_duplicado"):
+        r = gw.ejecutar(herramienta, {"banco": "Banco Pichincha", "nro_transaccion": "TX-1"} if "duplicado" in herramienta else {})
+        assert (r.ok, r.codigo) == (False, "verificacion_requerida"), herramienta
+    assert gw.contexto.cliente_id is None
 
 
-def test_identificar_por_el_telefono_de_la_conversacion(gateway):
+def test_el_numero_de_whatsapp_no_identifica_a_nadie(gateway):
+    """El gateway nunca identifica por teléfono: el nivel «numero» lo concede solo la capa de conversación (ver test_orquestador)."""
     gw = gateway("pagos", telefono=MARIA)
-    r = gw.ejecutar("identificar_cliente")
-    assert r.ok and r.datos["identificado"] and r.datos["nombre"] == "María Pérez"
+    assert gw.ejecutar("consultar_servicio").codigo == "verificacion_requerida"
+    assert gw.ejecutar("registrar_pago", PAGO).codigo == "verificacion_requerida"
+
+
+def test_con_la_cedula_se_verifica_y_se_fija_el_cliente(gateway):
+    gw = gateway("pagos", telefono=MARIA)
+    r = verificar(gw)
+    assert r.datos["verificado"] and r.datos["nivel"] == "basica" and r.datos["titular"] == "María"
+    assert r.datos["el_numero_es_el_registrado"] is True
+    assert "cedula" not in r.datos and "direccion" not in r.datos  # datos mínimos: solo el nombre de pila
     assert gw.contexto.cliente_id == 1
-    assert "cedula" not in r.datos and "direccion" not in r.datos  # datos mínimos
-    assert gw.ejecutar("consultar_estado_cuenta").datos["cliente_id"] == 1
-
-
-def test_telefono_desconocido_no_identifica(gateway):
-    gw = gateway("pagos", telefono="593000000001")
-    r = gw.ejecutar("identificar_cliente")
-    assert r.ok and r.datos == {"identificado": False, "motivo": "no_registrado"}
-    assert gw.ejecutar("consultar_servicio").codigo == "cliente_no_identificado"
+    assert gw.ejecutar("consultar_estado_cuenta").codigo == "verificacion_requerida"  # el saldo pide verificación fuerte
 
 
 # ---------- Pagos ----------
 
 def test_flujo_de_pagos_y_duplicado(gateway):
     gw = gateway("pagos")
-    gw.ejecutar("identificar_cliente")
+    verificar(gw)
     assert gw.ejecutar("verificar_pago_duplicado", {"banco": PAGO["banco"], "nro_transaccion": "TX-9001"}).datos == {
         "duplicado": False}
     r = gw.ejecutar("registrar_pago", PAGO)
@@ -116,17 +120,17 @@ def test_flujo_de_pagos_y_duplicado(gateway):
 
 def test_duplicado_de_otro_cliente_no_revela_su_pago(gateway, erp_mock):
     a = gateway("pagos", telefono=MARIA, conversacion="a")
-    a.ejecutar("identificar_cliente")
+    verificar(a)
     a.ejecutar("registrar_pago", PAGO)
     b = gateway("pagos", telefono=CARLOS, conversacion="b")
-    b.ejecutar("identificar_cliente")
+    verificar(b)
     d = b.ejecutar("verificar_pago_duplicado", {"banco": PAGO["banco"], "nro_transaccion": "TX-9001"}).datos
     assert d == {"duplicado": True, "es_de_este_cliente": False, "estados": ["pendiente_validacion"]}
 
 
 def test_repetir_la_misma_llamada_no_duplica_el_pago(gateway, erp_mock):
     gw = gateway("pagos")
-    gw.ejecutar("identificar_cliente")
+    verificar(gw)
     p1 = gw.ejecutar("registrar_pago", PAGO).datos
     p2 = gw.ejecutar("registrar_pago", PAGO).datos
     assert p1["id"] == p2["id"]
@@ -135,7 +139,7 @@ def test_repetir_la_misma_llamada_no_duplica_el_pago(gateway, erp_mock):
 
 def test_pago_invalido_se_rechaza_antes_de_llegar_al_erp(gateway):
     gw = gateway("pagos")
-    gw.ejecutar("identificar_cliente")
+    verificar(gw)
     r = gw.ejecutar("registrar_pago", {**PAGO, "monto": "-5"})
     assert (r.ok, r.codigo) == (False, "argumentos_invalidos") and "monto" in r.mensaje
 
@@ -145,7 +149,7 @@ def test_pago_invalido_se_rechaza_antes_de_llegar_al_erp(gateway):
 def test_ticket_y_consulta_solo_de_este_cliente(gateway, erp_mock):
     ajeno = erp_mock.crear_ticket(TicketIn(cliente_id=4, categoria="wifi", resumen="Ticket de otro cliente"))
     gw = gateway("soporte")
-    gw.ejecutar("identificar_cliente")
+    verificar(gw)
     t = gw.ejecutar("crear_ticket", {"categoria": "sin_servicio", "resumen": "Sin internet desde la mañana, ya reinició"})
     assert t.ok and t.datos["cliente_id"] == 1
     assert gw.ejecutar("consultar_ticket", {"ticket_id": t.datos["id"]}).ok
@@ -155,7 +159,7 @@ def test_ticket_y_consulta_solo_de_este_cliente(gateway, erp_mock):
 
 def test_incidentes_de_la_zona_del_cliente(gateway):
     gw = gateway("soporte")
-    gw.ejecutar("identificar_cliente")
+    verificar(gw)
     r = gw.ejecutar("consultar_incidentes")
     assert r.ok and r.datos["zona"] == "Latacunga Centro"
 
@@ -203,18 +207,19 @@ def test_resultado_a_texto_es_json(gateway):
 
 def test_cada_llamada_queda_auditada_con_su_tenant_y_conversacion(gateway, db, tenant):
     gw = gateway("pagos", conversacion="conv-77")
-    gw.ejecutar("identificar_cliente")
+    verificar(gw)
     gw.ejecutar("registrar_pago", {**PAGO, "monto": "0"})
     filas = db.scalars(select(LlamadaHerramienta).order_by(LlamadaHerramienta.id)).all()
     assert [(f.herramienta, f.resultado, f.codigo) for f in filas] == [
-        ("identificar_cliente", "ok", None), ("registrar_pago", "error", "argumentos_invalidos")]
+        ("verificar_cedula", "ok", None), ("registrar_pago", "error", "argumentos_invalidos")]
+    assert [(f.cliente_id, f.nivel) for f in filas] == [(1, "basica"), (1, "basica")]  # a quién y con qué nivel
     assert all(f.tenant_id == tenant.id and f.conversacion == "conv-77" and f.agente == "pagos" for f in filas)
     assert filas[0].contacto_id is not None
 
 
 def test_escrituras_quedan_en_la_auditoria_del_erp(gateway, erp_mock):
     gw = gateway("soporte", conversacion="conv-9")
-    gw.ejecutar("identificar_cliente")
+    verificar(gw)
     gw.ejecutar("consultar_servicio")  # una lectura no se audita en el ERP
     assert gw.ejecutar("crear_ticket", {"categoria": "wifi", "resumen": "Wifi lento en toda la casa"}).ok
     registros = erp_mock._http.get("/_mock/auditoria", headers={"X-API-Key": CLAVE_MOCK}).json()

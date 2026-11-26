@@ -7,10 +7,18 @@ la intención y el grande razona y usa herramientas. Con Langfuse configurado ca
 
 import base64
 import json
+import logging
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
+from openai import BadRequestError, RateLimitError
+
 from fuyu.nucleo.config import Settings
+
+log = logging.getLogger(__name__)
+
+CORREGIR_LLAMADA = ("Tu llamada a una herramienta fue rechazada por datos incompletos. No llames herramientas ahora: responde al "
+                    "cliente en una frase y, si te falta un dato, pídeselo.")
 
 Tamano = Literal["pequeno", "grande"]
 
@@ -91,13 +99,22 @@ class ModeloOpenAI:
             self._cliente = OpenAI(
                 api_key=settings.openai_api_key, base_url=settings.openai_base_url or None,
                 timeout=settings.llm_timeout_s, max_retries=2)
+        # Los embeddings pueden venir de otro proveedor (Ollama local) que el chat (Groq, OpenAI...).
+        self._cliente_embeddings = (
+            OpenAI(api_key=settings.embeddings_api_key or "sin-clave", base_url=settings.embeddings_base_url,
+                   timeout=settings.llm_timeout_s, max_retries=2)
+            if settings.embeddings_base_url else self._cliente)
         self._modelos = {"pequeno": settings.llm_modelo_pequeno, "grande": settings.llm_modelo_grande}
+        self._modelo_vision = settings.llm_modelo_vision
+        self._modelo_respaldo = settings.llm_modelo_respaldo
         self._modelo_transcripcion = settings.llm_modelo_transcripcion
         self._modelo_embeddings = settings.llm_modelo_embeddings
 
     def embeber(self, textos: list[str]) -> list[list[float]]:
-        r = self._cliente.embeddings.create(model=self._modelo_embeddings, input=textos)
-        return [d.embedding for d in sorted(r.data, key=lambda d: d.index)]
+        from fuyu.conocimiento.modelos import DIMENSIONES
+        r = self._cliente_embeddings.embeddings.create(model=self._modelo_embeddings, input=textos)
+        vectores = [d.embedding for d in sorted(r.data, key=lambda d: d.index)]
+        return [_ajustar_dimension(v, DIMENSIONES) for v in vectores]
 
     def transcribir(self, contenido: bytes, mime: str) -> str:
         base = mime.split(";")[0].strip().lower()  # "audio/ogg; codecs=opus" -> "audio/ogg"
@@ -105,13 +122,35 @@ class ModeloOpenAI:
             model=self._modelo_transcripcion, file=(f"audio.{_EXTENSION.get(base, 'ogg')}", contenido, base), language="es")
         return r.text
 
+    def _crear(self, args: dict[str, Any], puede_respaldar: bool):
+        if not (self._modelo_respaldo and puede_respaldar):
+            return self._cliente.chat.completions.create(**args)
+        try:
+            return self._cliente.with_options(max_retries=0).chat.completions.create(**args)
+        except RateLimitError:
+            log.warning("Modelo %s saturado: se usa %s", args["model"], self._modelo_respaldo)
+            return self._cliente.chat.completions.create(**{**args, "model": self._modelo_respaldo})
+
     def completar(self, *, tamano, mensajes, herramientas=None, json_estricto=False) -> RespuestaLLM:
-        args: dict[str, Any] = {"model": self._modelos[tamano], "messages": mensajes}
+        modelo = self._modelo_vision if (self._modelo_vision and _lleva_imagen(mensajes)) else self._modelos[tamano]
+        args: dict[str, Any] = {"model": modelo, "messages": mensajes}
         if herramientas:
             args["tools"] = herramientas
         if json_estricto:
             args["response_format"] = {"type": "json_object"}
-        r = self._cliente.chat.completions.create(**args)
+        try:
+            r = self._crear(args, puede_respaldar=tamano == "grande" and not _lleva_imagen(mensajes))
+        except BadRequestError as e:
+            error = str(e).lower()
+            if herramientas and "tool" in error:  # p. ej. el modelo llamó una herramienta con un campo vacío
+                log.warning("El modelo %s hizo una llamada a herramienta inválida; se le pide responder en texto", modelo)
+                r = self._crear({"model": modelo, "messages": [*mensajes, {"role": "system", "content": CORREGIR_LLAMADA}]},
+                                puede_respaldar=tamano == "grande")
+            elif json_estricto and "json" in error:
+                log.warning("El modelo %s no logró generar el JSON pedido", modelo)
+                return RespuestaLLM()  # quien llama lo trata como una respuesta inválida, no como una caída
+            else:
+                raise
         msg, uso = r.choices[0].message, getattr(r, "usage", None)
         return RespuestaLLM(
             tokens_entrada=getattr(uso, "prompt_tokens", 0) or 0, tokens_salida=getattr(uso, "completion_tokens", 0) or 0,
@@ -119,6 +158,17 @@ class ModeloOpenAI:
             herramientas=[LlamadaHerramienta(c.id, c.function.name, _argumentos(c.function.arguments))
                           for c in (msg.tool_calls or [])],
         )
+
+
+def _lleva_imagen(mensajes: list[dict[str, Any]]) -> bool:
+    return any(isinstance(m.get("content"), list) and any(p.get("type") == "image_url" for p in m["content"]) for m in mensajes)
+
+
+def _ajustar_dimension(v: list[float], dim: int) -> list[float]:
+    """Rellena con ceros hasta `dim` (no altera el coseno). Más largo no se puede recortar sin perder información."""
+    if len(v) > dim:
+        raise ValueError(f"El modelo de embeddings devuelve {len(v)} dimensiones y la base admite {dim}; migre la columna")
+    return v + [0.0] * (dim - len(v))
 
 
 def _argumentos(crudo: str | None) -> dict[str, Any]:

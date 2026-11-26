@@ -128,12 +128,13 @@ def test_metricas_del_isp(client, operar, db, reloj):
     db.commit()
     o = operar(ModeloFalso(pequeno=[clasif("deuda"), clasif("otro")],
                            grande=[llama("consultar_estado_cuenta"), dice("Debe $70.")], tokens=(100, 20)), privacidad=False)
+    o.verificar()
     o.enviar("cuánto debo?", wamid="a")
     o.enviar("quiero hablar con una persona", wamid="b")  # traspaso
 
     m = client.get("/metricas", params={"dias": 30}).json()
     assert m["conversaciones"]["traspasos"] == 1 and m["conversaciones"]["esperando_a_una_persona"] == 1
-    assert m["herramientas"]["llamadas"] == 2 and m["herramientas"]["por_herramienta"]["consultar_estado_cuenta"] == {"ok": 1}
+    assert m["herramientas"]["llamadas"] == 1 and m["herramientas"]["por_herramienta"]["consultar_estado_cuenta"] == {"ok": 1}
     assert m["herramientas"]["tasa_error"] == 0.0
     assert m["asistente"] == {"consultas": 1, "por_rol": {"cobrador": 1}, "valoracion": {"util": 1, "no_util": 0}}
     assert m["uso_llm"]["tokens"] == 360 and m["uso_llm"]["porcentaje_del_limite"] == 0.36  # 3 llamadas: clasificar, herramienta, respuesta

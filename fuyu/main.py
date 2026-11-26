@@ -63,7 +63,10 @@ def create_app() -> FastAPI:
     if settings.es_dev:
         app.include_router(simulador.router)
         # ERP de mentira para desarrollar los agentes sin el ERP real (url: http://127.0.0.1:8000/erp-mock)
-        app.mount("/erp-mock", crear_app_mock())
+        mock = crear_app_mock()
+        if settings.erp_mock_telefono:  # el celular de quien prueba, como número registrado de la clienta 1
+            mock.state.erp.clientes[1]["telefonos"].append(settings.erp_mock_telefono)
+        app.mount("/erp-mock", mock)
 
     for modulo in cargar(settings.lista_agentes):
         for router in modulo.routers:

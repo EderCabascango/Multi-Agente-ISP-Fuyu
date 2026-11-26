@@ -38,10 +38,13 @@ class Settings(BaseSettings):
     # LLM (OpenAI o Azure OpenAI). Con `azure_openai_endpoint` se usa Azure y los modelos son nombres de despliegue.
     openai_api_key: str = ""
     openai_base_url: str = ""
+    erp_mock_telefono: str = ""  # solo dev: tu celular, para probar como la clienta 1 del ERP simulado
     azure_openai_endpoint: str = ""
     azure_openai_api_version: str = "2024-10-21"
     llm_modelo_pequeno: str = "gpt-4o-mini"  # router de intención
     llm_modelo_grande: str = "gpt-4o"  # subagentes (razonamiento y herramientas)
+    llm_modelo_vision: str = ""  # si el modelo grande no ve imágenes: el que lee los comprobantes. Vacío = el grande.
+    llm_modelo_respaldo: str = ""  # si el grande está saturado (429), se usa este de inmediato en vez de esperar
     llm_timeout_s: float = Field(default=30, gt=0)
     llm_max_pasos: int = Field(default=6, ge=1, le=20)  # vueltas de herramientas por mensaje
     llm_confianza_minima: float = Field(default=0.6, ge=0, le=1)  # por debajo, pasa a un humano
@@ -49,6 +52,10 @@ class Settings(BaseSettings):
 
     llm_modelo_transcripcion: str = "whisper-1"  # notas de voz (en Azure, el nombre del despliegue)
     llm_modelo_embeddings: str = "text-embedding-3-small"  # 1536 dimensiones (fijas en el esquema de la base)
+    # Proveedor de embeddings aparte (p. ej. Ollama local: http://localhost:11434/v1 con bge-m3). Vacío = el mismo del chat.
+    # Un modelo con MENOS de 1536 dimensiones se rellena con ceros: el coseno no cambia y la base no necesita migración.
+    embeddings_base_url: str = ""
+    embeddings_api_key: str = ""
     conocimiento_umbral: float = Field(default=0.25, ge=0, le=1)  # similitud mínima para citar un pasaje
     conocimiento_max_bytes: int = Field(default=10_000_000, ge=1000)  # tamaño máximo de un documento
     audio_max_bytes: int = Field(default=2_000_000, ge=10_000)  # unos minutos de nota de voz; más largo se pide por texto
@@ -67,6 +74,14 @@ class Settings(BaseSettings):
     limite_mensajes_por_dia: int = Field(default=300, ge=1)
     retencion_mensajes_dias: int = Field(default=365, ge=30)  # se borran los mensajes más viejos
     retencion_argumentos_dias: int = Field(default=90, ge=7)  # se vacían los argumentos de la auditoría de herramientas
+
+    # Verificación de identidad (el número de WhatsApp es el canal, no la identidad). Ajustables por entorno para los pilotos.
+    verif_vigencia_basica_horas: int = Field(default=24, ge=1)  # cuánto dura haber dado la cédula
+    verif_vigencia_fuerte_min: int = Field(default=60, ge=5)  # cuánto dura haber confirmado el código
+    verif_codigo_vigencia_min: int = Field(default=5, ge=1, le=30)  # el código de un solo uso expira pronto
+    verif_codigo_max_intentos: int = Field(default=3, ge=1, le=10)
+    verif_max_fallos_cedula: int = Field(default=3, ge=1, le=10)  # cédulas erradas antes de bloquear el número
+    verif_bloqueo_min: int = Field(default=30, ge=1)
 
     # Comprobantes de pago
     comprobante_antiguedad_max_dias: int = Field(default=30, ge=1)  # una fecha más vieja suma riesgo

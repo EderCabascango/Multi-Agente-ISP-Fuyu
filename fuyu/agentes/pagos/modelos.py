@@ -8,14 +8,16 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from fuyu.nucleo.db import Base, PorTenant
 
-ESTADOS = ("pendiente_confirmacion", "registrado", "incompleto", "bloqueado", "repetido", "descartado")
+ESTADOS = ("pendiente_confirmacion", "registrado", "incompleto", "bloqueado", "repetido", "descartado",
+           "esperando_verificacion")  # esperando_verificacion: leído, pero aún no se sabe a nombre de qué cliente es
 
 
 class Comprobante(PorTenant, Base):
     __tablename__ = "comprobantes"
     __table_args__ = (
         CheckConstraint(
-            "estado IN ('pendiente_confirmacion', 'registrado', 'incompleto', 'bloqueado', 'repetido', 'descartado')",
+            "estado IN ('pendiente_confirmacion', 'registrado', 'incompleto', 'bloqueado', 'repetido', 'descartado', "
+            "'esperando_verificacion')",
             name="ck_comprobantes_estado"),
         Index("ix_comprobantes_tenant_hash", "tenant_id", "hash_imagen"),
         Index("ix_comprobantes_contacto_creado", "contacto_id", "creado"),

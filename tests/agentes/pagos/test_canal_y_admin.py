@@ -84,5 +84,9 @@ def test_admin_configura_las_plantillas(client_superadmin):
     r = client_superadmin.patch(f"/admin/tenants/{t['id']}", json={"plantilla_pago_aprobado": "pago_aprobado_v1",
                                                                   "plantilla_pago_rechazado": "pago_rechazado_v1", "plantilla_idioma": "es_EC"})
     assert r.json()["plantilla_pago_aprobado"] == "pago_aprobado_v1" and r.json()["plantilla_idioma"] == "es_EC"
-    for malo in ({"plantilla_pago_aprobado": "Pago Aprobado"}, {"plantilla_idioma": "español"}):
+    assert t["plantilla_codigo_verificacion"] is None  # sin ella, el código de un solo uso solo llega dentro de las 24 h
+    r = client_superadmin.patch(f"/admin/tenants/{t['id']}", json={"plantilla_codigo_verificacion": "codigo_verificacion"})
+    assert r.json()["plantilla_codigo_verificacion"] == "codigo_verificacion"
+    for malo in ({"plantilla_pago_aprobado": "Pago Aprobado"}, {"plantilla_idioma": "español"},
+                 {"plantilla_codigo_verificacion": "Código 1"}):
         assert client_superadmin.patch(f"/admin/tenants/{t['id']}", json=malo).status_code == 422

@@ -3,7 +3,8 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from sqlalchemy import ARRAY, BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, String, Text, UniqueConstraint, func, text
+from sqlalchemy import (ARRAY, BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Integer, String, Text,
+                        UniqueConstraint, func, text)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -38,6 +39,8 @@ class Tenant(Base):
     plantilla_pago_aprobado: Mapped[str | None] = mapped_column(String(100))
     plantilla_pago_rechazado: Mapped[str | None] = mapped_column(String(100))
     plantilla_idioma: Mapped[str] = mapped_column(String(10), default="es", server_default="es")
+    # Plantilla de autenticación de Meta para el código de un solo uso cuando el titular no ha escrito en 24 h. {{1}} = código.
+    plantilla_codigo_verificacion: Mapped[str | None] = mapped_column(String(100))
     # Cuántos tokens del LLM puede gastar el ISP por mes (None = sin límite). Al agotarse, las conversaciones pasan a una persona.
     limite_tokens_mes: Mapped[int | None] = mapped_column(BigInteger)
     politica_privacidad_url: Mapped[str | None] = mapped_column(String(300))  # se cita en el aviso del primer mensaje
@@ -108,6 +111,9 @@ class Contacto(PorTenant, Base):
     seguimiento_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Cuándo se le mostró el aviso de privacidad (primer mensaje).
     aviso_privacidad_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Intentos fallidos de verificar una cédula; al llegar al tope el número queda bloqueado un rato (anti-enumeración).
+    verif_fallos: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    verif_bloqueado_hasta: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Para la ventana de 24 h de WhatsApp.
     ultimo_mensaje_entrante: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

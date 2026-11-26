@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from fuyu.gateway.modelos import LlamadaHerramienta
 from fuyu.gateway.redaccion import redactar, redactar_texto
-from tests.gateway.conftest import MARIA, contacto, erp_mock, gateway, tenant  # noqa: F401  (fixtures)
+from tests.gateway.conftest import MARIA, contacto, erp_mock, gateway, tenant, verificar  # noqa: F401  (fixtures)
 
 
 @pytest.mark.parametrize("entrada,esperado", [
@@ -59,7 +59,7 @@ def test_lo_que_se_audita_nunca_lleva_los_datos_en_claro(gateway, db):
 
 def test_los_pagos_se_auditan_sin_la_cuenta_pero_con_lo_necesario(gateway, db):
     gw = gateway("pagos")
-    gw.ejecutar("identificar_cliente")
+    verificar(gw)
     gw.ejecutar("registrar_pago", {"monto": "35.00", "fecha_pago": "2026-11-11", "banco": "Banco Pichincha",
                                    "nro_transaccion": "TX-9001", "cuenta_destino": "2200123456"})
     a = db.scalars(select(LlamadaHerramienta).where(LlamadaHerramienta.herramienta == "registrar_pago")).one().argumentos

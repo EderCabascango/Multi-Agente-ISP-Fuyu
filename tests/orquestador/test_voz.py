@@ -75,11 +75,12 @@ def test_transcripcion_vacia_pide_escribir(chat, audios):  # noqa: F811
     assert chat(ModeloFalso(transcripciones=["  "])).enviar(audio_msg()) == [AUDIO_NO_ENTENDIDO]
 
 
-def test_si_el_proveedor_de_voz_falla_pasa_a_una_persona(chat, audios, db):  # noqa: F811
+def test_si_el_proveedor_de_voz_falla_queda_para_revision(chat, audios, db):  # noqa: F811
     [r] = chat(ModeloFalso(transcripciones=[RuntimeError("OpenAI caído")])).enviar(audio_msg())
     assert "inconveniente técnico" in r
     db.expire_all()
-    assert db.scalars(select(Contacto).where(Contacto.telefono == MARIA)).one().modo == "humano"
+    c = db.scalars(select(Contacto).where(Contacto.telefono == MARIA)).one()
+    assert c.modo == "bot" and c.traspaso_en is not None
 
 
 def test_lo_que_dice_la_voz_pasa_por_las_mismas_reglas_que_el_texto(chat, audios):  # noqa: F811

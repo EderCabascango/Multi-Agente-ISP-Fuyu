@@ -13,7 +13,8 @@ from fuyu.orquestador.modelos import UsoLlm
 from fuyu.orquestador.orquestador import AVISO_PRIVACIDAD, LIMITE_DE_USO, LIMITE_RAPIDO
 from tests.conftest import tenant_id
 from tests.operacion.conftest import AHORA, MARIA, operar  # noqa: F401  (fixtures)
-from tests.orquestador.fake import ModeloFalso, clasif, dice
+from fuyu.identidad.modelos import Verificacion
+from tests.orquestador.fake import ModeloFalso, clasif, dice, llama
 
 
 # ---------- Límite por número ----------
@@ -110,7 +111,9 @@ def test_sin_politica_publicada_el_aviso_no_inventa_un_enlace(operar):
 
 @pytest.fixture
 def con_datos(operar, db):
-    o = operar(ModeloFalso(pequeno=[clasif("deuda")], grande=[dice("Debe $70.")]), privacidad=False)
+    o = operar(ModeloFalso(pequeno=[clasif("deuda")], grande=[llama("consultar_estado_cuenta"), dice("Debe $70.")]),
+               privacidad=False)
+    o.verificar()
     o.enviar("cuánto debo?")
     c = o.contacto()
     db.add(Comprobante(tenant_id=tenant_id(), contacto_id=c.id, hash_imagen="0" * 16, imagen=b"IMG", extraido={"banco": "X"},
@@ -125,6 +128,9 @@ def test_acceso_devuelve_todo_lo_guardado(client, con_datos):
     assert r["comprobantes"] == [{"id": r["comprobantes"][0]["id"], "estado": "registrado", "datos_leidos": {"banco": "X"},
                                   "creado": r["comprobantes"][0]["creado"], "imagen_guardada": True}]
     assert "riesgo" not in r["comprobantes"][0]
+    # Quién dijo ser y cuándo se verificó también es dato personal de quien escribió: se entrega, sin el id del cliente del ERP.
+    [v] = r["verificaciones"]
+    assert v["relacion"] == "hijo" and v["nombre_declarado"] == "Diego" and v["verificacion_basica"] and "cliente_id" not in v
 
 
 def test_supresion_borra_a_la_persona_y_vacia_la_auditoria(client, con_datos, db):
@@ -136,6 +142,7 @@ def test_supresion_borra_a_la_persona_y_vacia_la_auditoria(client, con_datos, db
     db.expire_all()
     assert db.get(Contacto, cid) is None
     assert db.scalars(select(Mensaje)).all() == [] and db.scalars(select(Comprobante)).all() == []
+    assert db.scalars(select(Verificacion)).all() == []  # también lo que dijo ser y cuándo se verificó
     for fila in db.scalars(select(LlamadaHerramienta)):  # el rastro queda, sin datos personales
         assert fila.argumentos == {} and fila.detalle is None and fila.contacto_id is None
     assert client.get(f"/contactos/{cid}/datos").status_code == 404

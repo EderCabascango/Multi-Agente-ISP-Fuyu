@@ -44,6 +44,8 @@ class Herramienta:
     usa_erp: bool = True  # False: no necesita el ERP del ISP (p. ej. buscar en sus documentos)
     externos: tuple[str, ...] = ()  # campos de la respuesta con texto de terceros: el asistente interno los recibe delimitados
     permiso: str | None = None  # permiso del usuario del ERP que exige (solo el asistente interno)
+    # Nivel de verificación de quien escribe que exige («basica»: cédula; «fuerte»: código por WhatsApp). None = ninguno.
+    nivel_minimo: str | None = None
 
     def esquema(self) -> dict[str, Any]:
         """Descripción en el formato de herramientas de los LLM (nombre, descripción, JSON Schema)."""

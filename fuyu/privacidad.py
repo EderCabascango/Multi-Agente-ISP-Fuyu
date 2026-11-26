@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from fuyu.agentes.pagos.modelos import Comprobante
 from fuyu.canales.whatsapp.modelos import Mensaje
 from fuyu.gateway.modelos import LlamadaHerramienta
+from fuyu.identidad.modelos import Verificacion
 from fuyu.nucleo.db import get_db
 from fuyu.nucleo.modelos import Contacto, Tenant
 from fuyu.nucleo.seguridad import tenant_actual
@@ -37,9 +38,14 @@ def acceso(contacto_id: int, db: Session = Depends(get_db), tenant: Tenant = Dep
                           .order_by(Mensaje.id)).all()
     comprobantes = db.scalars(select(Comprobante).where(Comprobante.tenant_id == tenant.id, Comprobante.contacto_id == c.id)
                               .order_by(Comprobante.id)).all()
+    verificaciones = db.scalars(select(Verificacion).where(Verificacion.tenant_id == tenant.id, Verificacion.contacto_id == c.id)
+                                .order_by(Verificacion.id)).all()
     return {
         "contacto": {"id": c.id, "telefono": c.telefono, "nombre": c.nombre, "creado": c.creado,
                      "aviso_privacidad_en": c.aviso_privacidad_en},
+        # Lo que dijo ser quien escribió y cuándo se verificó (sin el id del cliente del ERP: ese dato es del ISP).
+        "verificaciones": [{"nombre_declarado": v.nombre_declarado, "relacion": v.relacion,
+                            "verificacion_basica": v.basica_en, "verificacion_fuerte": v.fuerte_en} for v in verificaciones],
         "mensajes": [{"direccion": m.direccion, "tipo": m.tipo, "texto": m.texto, "creado": m.creado} for m in mensajes],
         "comprobantes": [{"id": x.id, "estado": x.estado, "datos_leidos": x.extraido, "creado": x.creado,
                           "imagen_guardada": x.imagen is not None} for x in comprobantes],

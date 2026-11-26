@@ -48,7 +48,8 @@ def test_solo_se_aceptan_imagenes_reales():
 
 # ---------- Flujo completo ----------
 
-def test_comprobante_confirmado_se_registra_pendiente_con_sus_validaciones(chat, db, erp_mock, cuentas):
+def test_comprobante_confirmado_se_registra_pendiente_con_sus_validaciones(chat, db, erp_mock, cuentas, verificado):
+    verificado()
     llm = ModeloFalso(
         pequeno=[clasif("pago")],
         grande=[RespuestaLLM(texto=lectura()),
@@ -71,11 +72,14 @@ def test_comprobante_confirmado_se_registra_pendiente_con_sus_validaciones(chat,
     assert (pago.cliente_id, pago.estado, pago.origen, pago.riesgo) == (1, "pendiente_validacion", "whatsapp", 0)
     assert pago.hash_imagen == fila.hash_imagen
     assert pago.validaciones["monto_vs_deuda"] == "total" and pago.validaciones["extraido"]["banco"] == "Banco Pichincha"
+    quien = pago.validaciones["quien_reporta"]  # quién lo reportó, desde qué número y con qué verificación
+    assert (quien["telefono_origen"], quien["relacion_declarada"], quien["nivel_verificacion"]) == (MARIA, "titular", "basica")
     fila = comprobantes(db)[0]
     assert fila.estado == "registrado" and fila.pago_id == pago.id
 
 
-def test_el_modelo_no_puede_cambiar_los_datos_del_comprobante(chat, db, erp_mock, cuentas):
+def test_el_modelo_no_puede_cambiar_los_datos_del_comprobante(chat, db, erp_mock, cuentas, verificado):
+    verificado()
     llm = ModeloFalso(
         pequeno=[clasif("pago")],
         grande=[RespuestaLLM(texto=lectura()), dice("¿Correcto?"),
@@ -89,14 +93,16 @@ def test_el_modelo_no_puede_cambiar_los_datos_del_comprobante(chat, db, erp_mock
     assert erp_mock.buscar_pagos(nro_transaccion="TX-778899") == []
 
 
-def test_confirmar_sin_comprobante_pendiente_falla(chat, erp_mock):
+def test_confirmar_sin_comprobante_pendiente_falla(chat, erp_mock, verificado):
+    verificado()
     llm = ModeloFalso(pequeno=[clasif("pago")],
                       grande=[llama("registrar_comprobante", {"cliente_confirmo": True}), dice("No hay comprobante.")])
     chat(llm).enviar(texto_msg("registre mi pago"))
     assert "sin_comprobante" in llm.de("grande")[1]["mensajes"][-1]["content"]
 
 
-def test_la_misma_imagen_del_mismo_cliente_no_se_vuelve_a_leer(chat, db, cuentas):
+def test_la_misma_imagen_del_mismo_cliente_no_se_vuelve_a_leer(chat, db, cuentas, verificado):
+    verificado()
     llm = ModeloFalso(grande=[RespuestaLLM(texto=lectura()), dice("¿Correcto?")])
     c = chat(llm)
     c.enviar(imagen_msg(wamid="w1"))
@@ -108,7 +114,9 @@ def test_la_misma_imagen_del_mismo_cliente_no_se_vuelve_a_leer(chat, db, cuentas
 
 # ---------- Antifraude ----------
 
-def test_imagen_de_otro_cliente_pasa_a_una_persona_sin_registrar(chat, db, wa, erp_mock, cuentas):
+def test_imagen_de_otro_cliente_pasa_a_una_persona_sin_registrar(chat, db, wa, erp_mock, cuentas, verificado):
+    verificado(MARIA, 1)
+    verificado(CARLOS, 4)
     wa.medios["m1b"] = wa.medios["m1"]
     llm = ModeloFalso(pequeno=[clasif("pago")],
                       grande=[RespuestaLLM(texto=lectura()), dice("¿Correcto?"),
@@ -118,13 +126,14 @@ def test_imagen_de_otro_cliente_pasa_a_una_persona_sin_registrar(chat, db, wa, e
     [r] = c.enviar(imagen_msg("m1b", CARLOS))
     assert "persona de nuestro equipo" in r
     carlos = contacto(db, CARLOS)
-    assert carlos.modo == "humano" and "otro cliente" in carlos.traspaso_motivo
+    assert carlos.modo == "bot" and carlos.traspaso_en and "otro cliente" in carlos.traspaso_motivo  # a revisión, sin callar al bot
     assert [c.estado for c in comprobantes(db)] == ["pendiente_confirmacion", "bloqueado"]
     assert comprobantes(db)[1].riesgo >= 80
     assert erp_mock.buscar_pagos(nro_transaccion="TX-OTRO") == []
 
 
-def test_transaccion_ya_usada_por_otro_cliente_pasa_a_una_persona(chat, db, erp_mock, cuentas):
+def test_transaccion_ya_usada_por_otro_cliente_pasa_a_una_persona(chat, db, erp_mock, cuentas, verificado):
+    verificado()
     erp_mock.registrar_pago(PagoIn(cliente_id=4, monto=35, fecha_pago=AHORA.date(), banco="Banco Pichincha",
                                    nro_transaccion="TX-778899"))
     llm = ModeloFalso(grande=[RespuestaLLM(texto=lectura())])
@@ -133,7 +142,8 @@ def test_transaccion_ya_usada_por_otro_cliente_pasa_a_una_persona(chat, db, erp_
     assert "otro cliente" in contacto(db).traspaso_motivo
 
 
-def test_transaccion_ya_registrada_a_su_nombre_se_le_avisa(chat, db, erp_mock, cuentas):
+def test_transaccion_ya_registrada_a_su_nombre_se_le_avisa(chat, db, erp_mock, cuentas, verificado):
+    verificado()
     erp_mock.registrar_pago(PagoIn(cliente_id=1, monto=35, fecha_pago=AHORA.date(), banco="Banco Pichincha",
                                    nro_transaccion="TX-778899"))
     llm = ModeloFalso(grande=[RespuestaLLM(texto=lectura())])
@@ -142,7 +152,8 @@ def test_transaccion_ya_registrada_a_su_nombre_se_le_avisa(chat, db, erp_mock, c
     assert comprobantes(db)[0].estado == "repetido"
 
 
-def test_cuenta_ajena_y_fecha_futura_suben_el_riesgo_pero_no_aprueban_ni_bloquean(chat, db, erp_mock, cuentas):
+def test_cuenta_ajena_y_fecha_futura_suben_el_riesgo_pero_no_aprueban_ni_bloquean(chat, db, erp_mock, cuentas, verificado):
+    verificado()
     llm = ModeloFalso(grande=[RespuestaLLM(texto=lectura(cuenta_destino="****9999", fecha="2026-11-20")),
                               dice("¿Correcto?")])
     chat(llm).enviar(imagen_msg())
@@ -153,21 +164,24 @@ def test_cuenta_ajena_y_fecha_futura_suben_el_riesgo_pero_no_aprueban_ni_bloquea
     assert "90" not in sistema(llm, 1)  # el puntaje no llega al modelo
 
 
-def test_monto_parcial_y_excedente_se_clasifican(chat, db, erp_mock, cuentas):
+def test_monto_parcial_y_excedente_se_clasifican(chat, db, erp_mock, cuentas, verificado):
+    verificado(fuerte=True)
     deuda = erp_mock.estado_cuenta(1).deuda_total
     llm = ModeloFalso(grande=[RespuestaLLM(texto=lectura(monto=float(deuda) - 5)), dice("ok")])
     chat(llm).enviar(imagen_msg())
     assert comprobantes(db)[0].validaciones["monto_vs_deuda"] == "parcial"
-    assert "abono" in sistema(llm, 1)
+    assert "abono" in sistema(llm, 1)  # con verificación fuerte sí se puede hablar de la deuda
 
 
-def test_sin_cuentas_configuradas_el_destino_no_se_puede_verificar(chat, db):
+def test_sin_cuentas_configuradas_el_destino_no_se_puede_verificar(chat, db, verificado):
+    verificado()
     llm = ModeloFalso(grande=[RespuestaLLM(texto=lectura()), dice("ok")])
     chat(llm).enviar(imagen_msg())
     assert [h["codigo"] for h in comprobantes(db)[0].validaciones["hallazgos"]] == ["cuentas_no_configuradas"]
 
 
-def test_lectura_dudosa_suma_riesgo(chat, db, cuentas):
+def test_lectura_dudosa_suma_riesgo(chat, db, cuentas, verificado):
+    verificado()
     llm = ModeloFalso(grande=[RespuestaLLM(texto=lectura(confianza=0.4)), dice("ok")])
     chat(llm).enviar(imagen_msg())
     assert comprobantes(db)[0].riesgo == 25
@@ -201,7 +215,8 @@ def test_archivo_que_no_es_imagen_o_que_no_se_descarga(chat, wa):
     assert llm.llamadas == []
 
 
-def test_comprobante_incompleto_pide_los_datos_por_escrito(chat, db, erp_mock, cuentas):
+def test_comprobante_incompleto_pide_los_datos_por_escrito(chat, db, erp_mock, cuentas, verificado):
+    verificado()
     llm = ModeloFalso(pequeno=[clasif("pago")],
                       grande=[RespuestaLLM(texto=lectura(nro_transaccion=None)), dice("No pude leer el número, ¿me lo escribe?"),
                               llama("registrar_comprobante", {"cliente_confirmo": True}), dice("fallo")])
@@ -213,10 +228,17 @@ def test_comprobante_incompleto_pide_los_datos_por_escrito(chat, db, erp_mock, c
     assert "sin_comprobante" in llm.de("grande")[3]["mensajes"][-1]["content"]  # no hay nada que registrar aún
 
 
-def test_numero_no_registrado_con_comprobante_pasa_a_una_persona(chat, db, cuentas):
-    llm = ModeloFalso(grande=[RespuestaLLM(texto=lectura())])
+def test_numero_no_registrado_con_comprobante_pide_la_cedula_en_vez_de_pasar_a_una_persona(chat, db, cuentas):
+    """Un familiar escribe desde su propio número: el comprobante se guarda leído, sin validar, y se pregunta de qué titular es."""
+    llm = ModeloFalso(grande=[RespuestaLLM(texto=lectura()), dice("¿A nombre de qué titular es el pago? Necesito su cédula.")])
     [r] = chat(llm).enviar(imagen_msg(telefono="593987654300"))
-    assert "persona de nuestro equipo" in r and "no encuentro" in contacto(db, "593987654300").traspaso_motivo.lower()
+    assert "cédula" in r
+    c = contacto(db, "593987654300")
+    assert c.modo == "bot" and c.traspaso_motivo is None
+    [fila] = comprobantes(db)
+    assert fila.estado == "esperando_verificacion" and fila.pago is None and fila.validaciones == {}
+    nota = sistema(llm, 1)
+    assert "verificar_cedula" in nota and "Todavía no se sabe" in nota
 
 
 def test_isp_sin_modulo_de_pagos_sigue_pidiendo_texto(chat, db, isp_completo):
@@ -229,7 +251,8 @@ def test_isp_sin_modulo_de_pagos_sigue_pidiendo_texto(chat, db, isp_completo):
 
 # ---------- Retención ----------
 
-def test_la_imagen_se_borra_al_vencer_pero_se_conserva_el_hash(chat, db, cuentas):
+def test_la_imagen_se_borra_al_vencer_pero_se_conserva_el_hash(chat, db, cuentas, verificado):
+    verificado()
     llm = ModeloFalso(grande=[RespuestaLLM(texto=lectura()), dice("ok")])
     chat(llm).enviar(imagen_msg())
     fila = comprobantes(db)[0]
@@ -238,3 +261,10 @@ def test_la_imagen_se_borra_al_vencer_pero_se_conserva_el_hash(chat, db, cuentas
     assert purgar_imagenes_vencidas(db, AHORA + timedelta(days=31)) == 1
     fila = comprobantes(db)[0]
     assert fila.imagen is None and fila.hash_imagen and fila.extraido["banco"] == "Banco Pichincha"
+
+
+def test_cuenta_enmascarada_de_ventanilla_se_compara_posicion_por_posicion():
+    from fuyu.agentes.pagos.comprobante import cuenta_coincide
+    cuentas = [{"cuenta": "2204554909"}]
+    assert cuenta_coincide("22XXXXXX09", cuentas) and cuenta_coincide("*** *** 4909", cuentas)
+    assert not cuenta_coincide("22XXXXXX10", cuentas) and not cuenta_coincide("*** 4910", cuentas) and not cuenta_coincide(None, cuentas)

@@ -4,6 +4,7 @@ Los salientes validan los límites de la Cloud API de Meta, así un error se ve 
 y no como un 400 de Meta en producción.
 """
 
+import re
 from collections.abc import Iterator
 from datetime import datetime
 from typing import Annotated, Literal
@@ -77,6 +78,14 @@ def extraer_mensajes(payload: dict, phone_number_id: str | None = None) -> Itera
 
 
 # ---------- Salientes ----------
+
+
+def formato_whatsapp(texto: str) -> str:
+    """Lo que escribe el modelo (Markdown) al formato de WhatsApp: *negrita*, sin encabezados ni enlaces con corchetes."""
+    texto = re.sub(r"\*\*(?=\S)(.+?)(?<=\S)\*\*", r"*\1*", texto)
+    texto = re.sub(r"__(?=\S)(.+?)(?<=\S)__", r"*\1*", texto)
+    texto = re.sub(r"^#{1,6}[ \t]+(.+?)[ \t]*$", r"*\1*", texto, flags=re.MULTILINE)
+    return re.sub(r"\[([^\]\n]+)\]\((https?://[^)\s]+)\)", r"\1: \2", texto)
 
 
 def _base(telefono: str) -> dict:

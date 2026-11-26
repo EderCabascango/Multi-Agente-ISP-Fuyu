@@ -1,8 +1,9 @@
 """Herramientas disponibles y qué agente puede usar cada una.
 
 Reglas de seguridad de este catálogo:
-- Los campos que identifican al cliente (`cliente_id`, teléfono, prospecto) NO son argumentos: los fija la
-  plataforma desde la conversación. El texto de un cliente nunca puede apuntar a otro cliente.
+- El número de WhatsApp es el canal, no la identidad. El cliente sobre el que se actúa (`cliente_id`) NO es un argumento:
+  lo fija la plataforma solo después de verificar a quien escribe con la cédula (nivel básico) y, para saldos, con un
+  código de un solo uso (nivel fuerte). Cada herramienta declara el nivel mínimo que exige.
 - Aprobar o rechazar un pago (`decidir_pago`) no existe aquí a propósito: lo decide siempre una persona.
 - Las respuestas se reducen a lo que el agente necesita (sin cédula ni dirección del cliente, por ejemplo).
 """
@@ -31,6 +32,7 @@ from fuyu.erp.contrato import (
 )
 from fuyu.nucleo.config import get_settings
 from fuyu.gateway.herramienta import Entrada, ErrorHerramienta, Herramienta, SinArgumentos
+from fuyu.identidad import servicio as identidad
 
 
 def _dump(x: Any) -> Any:
@@ -39,18 +41,85 @@ def _dump(x: Any) -> Any:
     return x.model_dump(mode="json")
 
 
-# ---------- Identidad ----------
+# ---------- Verificación de quien escribe ----------
 
-def _identificar_cliente(erp: ClienteErp, _, ctx) -> dict:
+class EntradaCedula(Entrada):
+    cedula: str = Field(min_length=5, max_length=20, description="Cédula (10 dígitos) o RUC (13) del TITULAR del servicio")
+    nombre_de_quien_escribe: str | None = Field(default=None, max_length=120,
+                                                description="Solo si lo dijo por su cuenta; no se pregunta")
+    relacion: str | None = Field(default=None, max_length=60,
+                                 description="Solo si lo dijo por su cuenta (hijo, esposa, vecino...); no se pregunta")
+
+
+def _verificar_cedula(erp: ClienteErp, e: EntradaCedula, ctx) -> dict:
+    """Nivel básico. Siempre la misma respuesta si el dato no sirve: no se revela si un cliente existe."""
     if ctx.contacto is None:
-        raise ErrorHerramienta("sin_contacto", "No hay un teléfono con el cual identificar al cliente")
-    encontrados = erp.buscar_clientes(telefono=ctx.contacto.telefono)
-    if len(encontrados) == 1:
-        c = encontrados[0]
-        ctx.cliente_id = c.id
-        return {"identificado": True, "codigo": c.codigo, "nombre": c.nombre, "estado": c.estado, "zona": c.zona}
-    motivo = "no_registrado" if not encontrados else "varios_clientes"
-    return {"identificado": False, "motivo": motivo}
+        raise ErrorHerramienta("sin_contacto", "No hay un contacto con el cual verificar")
+    ahora, s = ctx.reloj(), get_settings()
+    r = identidad.verificar_cedula(ctx.db, ctx.tenant, ctx.contacto, erp, e.cedula, ahora=ahora, s=s,
+                                   quien=e.nombre_de_quien_escribe, relacion=e.relacion)
+    if r.estado == "bloqueado":
+        raise ErrorHerramienta("verificacion_bloqueada", "Por seguridad no se aceptan más intentos desde este número por un "
+                               "rato. Dígaselo con amabilidad y ofrezca que lo atienda una persona (pasar_a_humano).")
+    if r.estado == "no_verificado":
+        raise ErrorHerramienta("no_verificado", "No se pudo verificar con ese dato. No diga si el cliente existe o no ni "
+                               "dé pistas: pídale que revise la cédula del titular del servicio e inténtelo de nuevo.")
+    ctx.cliente_id, ctx.verificacion = r.cliente.id, r.verificacion
+    ctx.nivel = identidad.nivel_de(r.verificacion, ahora, s)
+    datos = {"verificado": True, "nivel": ctx.nivel, "titular": identidad.primer_nombre(r.cliente.nombre),
+             "el_numero_es_el_registrado": r.verificacion.coincide_numero,
+             "nota": "Cédula verificada. Para saldos y deudas todavía falta el código: NO se ha enviado ninguno; para enviarlo llame "
+                     "solicitar_codigo y solo entonces diga que se envió. NO diga ni insinúe saldos, "
+                     "deudas, montos ni meses mientras tanto."}
+    if ctx.al_verificar and (siguiente := ctx.al_verificar()):
+        datos["comprobante_pendiente"] = siguiente
+    return datos
+
+
+def _solicitar_codigo(erp: ClienteErp, _, ctx) -> dict:
+    if ctx.whatsapp is None or ctx.contacto is None or ctx.verificacion is None:
+        raise ErrorHerramienta("sin_canal", "No se puede enviar el código en esta conversación")
+    s = get_settings()
+    r = identidad.enviar_codigo(ctx.db, ctx.tenant, ctx.contacto, ctx.verificacion, erp, ctx.whatsapp, ahora=ctx.reloj(), s=s)
+    if r.estado == "enviado":
+        return {"enviado": True, "nota": f"Se envió un código de 6 dígitos al WhatsApp registrado del titular (puede ser otro "
+                                         f"número). Pídale que lo escriba aquí; vale {s.verif_codigo_vigencia_min} minutos. "
+                                         "Nunca lo pida por otro medio ni lo repita."}
+    texto = {
+        "sin_telefono": "El cliente no tiene un teléfono registrado para enviarle el código. Pase con una persona (pasar_a_humano).",
+        "sin_plantilla": "Ahora no se puede enviar el código (el titular no ha escrito en las últimas 24 h y el ISP aún no tiene "
+                         "la plantilla de Meta). Con la verificación básica sigue pudiendo registrar pagos y tickets; "
+                         "para saldos pase con una persona.",
+        "muy_pronto": "Ya se envió un código hace un momento: pídale que lo revise y espere un minuto antes de pedir otro.",
+        "error_envio": "No se pudo enviar el código ahora. Dígaselo e inténtelo de nuevo en un momento.",
+    }[r.estado]
+    raise ErrorHerramienta(f"codigo_{r.estado}", texto)
+
+
+class EntradaCodigo(Entrada):
+    codigo: str = Field(min_length=6, max_length=10, description="El código de 6 dígitos que recibió el titular")
+
+
+def _confirmar_codigo(_, e: EntradaCodigo, ctx) -> dict:
+    if ctx.verificacion is None:
+        raise ErrorHerramienta("sin_canal", "Primero verifique la cédula del titular")
+    r = identidad.confirmar_codigo(ctx.db, ctx.verificacion, e.codigo, ahora=ctx.reloj(), s=get_settings())
+    if r == "ok":
+        ctx.nivel = identidad.FUERTE
+        return {"verificado": True, "nivel": "fuerte", "nota": "Ya puede consultar y explicar el estado de cuenta del titular."}
+    raise ErrorHerramienta(f"codigo_{r}", {
+        "incorrecto": "El código no coincide. Pídale que lo revise (quedan pocos intentos).",
+        "expirado": "El código venció. Ofrezca enviar uno nuevo (solicitar_codigo).",
+        "agotado": "Se agotaron los intentos con ese código. Si quiere, envíe uno nuevo (solicitar_codigo).",
+        "sin_codigo": "No hay un código pendiente. Ofrezca enviarlo (solicitar_codigo).",
+    }[r])
+
+
+def _quien_reporta(ctx) -> dict:
+    """Quién reportó y qué dijo ser: viaja con el pago o el ticket para que cobranza y soporte lo vean."""
+    if ctx.verificacion is None or ctx.contacto is None:
+        return {}
+    return identidad.quien_escribe(ctx.verificacion, ctx.contacto, ctx.nivel)
 
 
 # ---------- Consultas del cliente (cliente_id lo fija la plataforma) ----------
@@ -60,7 +129,9 @@ def _estado_cuenta(erp: ClienteErp, _, ctx) -> Any:
 
 
 def _servicio(erp: ClienteErp, _, ctx) -> Any:
-    return _dump(erp.servicio(ctx.cliente_id))
+    """Solo lo que el agente necesita para orientar: nada de IP, equipo ni desde cuándo está suspendido."""
+    sv = erp.servicio(ctx.cliente_id)
+    return {"plan": sv.plan.nombre, "estado": sv.estado, "zona": sv.zona}
 
 
 def _incidentes(erp: ClienteErp, _, ctx) -> Any:
@@ -103,7 +174,7 @@ RIESGO_SIN_COMPROBANTE = 50
 
 def _registrar_pago(erp: ClienteErp, e: EntradaRegistrarPago, ctx) -> Any:
     pago = PagoIn(cliente_id=ctx.cliente_id, origen="whatsapp", riesgo=RIESGO_SIN_COMPROBANTE,
-                  validaciones={"sin_comprobante": True}, **e.model_dump())
+                  validaciones={"sin_comprobante": True, "quien_reporta": _quien_reporta(ctx)}, **e.model_dump())
     return _dump(erp.registrar_pago(pago, clave_idempotencia=ctx.clave_idempotencia))
 
 
@@ -115,7 +186,8 @@ def _registrar_comprobante(erp: ClienteErp, e: EntradaConfirmarComprobante, ctx)
     """Registra el comprobante que la plataforma ya leyó y validó; el modelo no puede cambiar sus datos ni su riesgo."""
     if not ctx.pago_pendiente:
         raise ErrorHerramienta("sin_comprobante", "No hay un comprobante pendiente de confirmar")
-    pago = PagoIn(cliente_id=ctx.cliente_id, **ctx.pago_pendiente)
+    datos = {**ctx.pago_pendiente, "validaciones": {**ctx.pago_pendiente.get("validaciones", {}), "quien_reporta": _quien_reporta(ctx)}}
+    pago = PagoIn(cliente_id=ctx.cliente_id, **datos)
     # Misma imagen/transacción = mismo pago, aunque se repita la llamada otro día.
     clave = hashlib.sha256(f"{ctx.tenant.id}|{pago.banco}|{pago.nro_transaccion}".encode()).hexdigest()
     creado = erp.registrar_pago(pago, clave_idempotencia=clave)
@@ -149,7 +221,13 @@ def _crear_ticket(erp: ClienteErp, e: EntradaTicket, ctx) -> Any:
             if activos:
                 raise ErrorHerramienta("incidente_activo", f"Ya hay un incidente en su zona ({activos[0].descripcion}). "
                                        "Infórmele al cliente y no abra un ticket duplicado.")
-    ticket = TicketIn(cliente_id=ctx.cliente_id, origen="whatsapp", **e.model_dump())
+    quien = _quien_reporta(ctx)
+    firma = (f"\n[Reportado por WhatsApp {quien['telefono_origen']}; dice ser: {quien['relacion_declarada'] or 'sin indicar'}"
+             f"{' (' + quien['nombre_declarado'] + ')' if quien.get('nombre_declarado') else ''}; verificación {quien['nivel_verificacion']}]"
+             ) if quien else ""
+    datos = e.model_dump()
+    datos["resumen"] = datos["resumen"][:2000 - len(firma)] + firma
+    ticket = TicketIn(cliente_id=ctx.cliente_id, origen="whatsapp", **datos)
     return _dump(erp.crear_ticket(ticket, clave_idempotencia=ctx.clave_idempotencia))
 
 
@@ -321,35 +399,43 @@ def _h(nombre, descripcion, entrada, agentes, ejecutar, **kw) -> Herramienta:
 CATALOGO: dict[str, Herramienta] = {
     h.nombre: h
     for h in [
-        _h("identificar_cliente",
-           "Busca al cliente por el número de WhatsApp desde el que escribe. Es el primer paso antes de consultar su cuenta.",
-           SinArgumentos, ["pagos", "soporte"], _identificar_cliente),
+        _h("verificar_cedula",
+           "Verifica con la cédula (o RUC) del TITULAR a quien escribe, que puede ser otra persona (un familiar). Es lo que se "
+           "necesita cuando el número no es el registrado, y siempre antes de hablar de saldos. Nunca revela si un cliente existe.",
+           EntradaCedula, ["pagos", "soporte"], _verificar_cedula),
+        _h("solicitar_codigo",
+           "Envía un código de 6 dígitos al WhatsApp REGISTRADO del titular. Exige haber verificado la cédula. Solo para saldos y deudas.",
+           SinArgumentos, ["pagos", "soporte"], _solicitar_codigo, requiere_cliente=True, nivel_minimo="basica"),
+        _h("confirmar_codigo",
+           "Comprueba el código de 6 dígitos que el titular recibió. Con él se puede hablar de saldos y deudas.",
+           EntradaCodigo, ["pagos", "soporte"], _confirmar_codigo, usa_erp=False, requiere_cliente=True, nivel_minimo="basica"),
         _h("consultar_estado_cuenta",
-           "Deuda, facturas pendientes, días de mora y último pago del cliente identificado.",
-           SinArgumentos, ["pagos", "soporte"], _estado_cuenta, requiere_cliente=True),
+           "Deuda, facturas pendientes, días de mora y último pago del titular. EXIGE verificación fuerte (código).",
+           SinArgumentos, ["pagos", "soporte"], _estado_cuenta, requiere_cliente=True, nivel_minimo="fuerte"),
         _h("consultar_servicio",
-           "Plan, estado del servicio (activo, suspendido por deuda, etc.) y zona del cliente identificado.",
-           SinArgumentos, ["pagos", "soporte"], _servicio, requiere_cliente=True),
+           "Plan, estado del servicio (activo, suspendido por deuda, etc.) y zona del titular, sin datos financieros.",
+           SinArgumentos, ["pagos", "soporte"], _servicio, requiere_cliente=True, nivel_minimo="numero"),
         _h("verificar_pago_duplicado",
            "Indica si un comprobante (banco + número de transacción) ya fue registrado antes.",
-           EntradaDuplicado, ["pagos"], _pago_duplicado, requiere_cliente=True),
+           EntradaDuplicado, ["pagos"], _pago_duplicado, requiere_cliente=True, nivel_minimo="numero"),
         _h("registrar_pago",
            "Registra un pago que el cliente reportó solo con texto (sin imagen del comprobante). Queda pendiente de "
            "validación por una persona; nunca se aprueba automáticamente.",
-           EntradaRegistrarPago, ["pagos"], _registrar_pago, escribe=True, requiere_cliente=True),
+           EntradaRegistrarPago, ["pagos"], _registrar_pago, escribe=True, requiere_cliente=True, nivel_minimo="numero"),
         _h("registrar_comprobante",
            "Registra el comprobante de pago (imagen) que el cliente envió y que ya fue leído y validado. Úsala solo "
            "después de que el cliente confirme los datos. Queda pendiente de validación por una persona.",
-           EntradaConfirmarComprobante, ["pagos"], _registrar_comprobante, escribe=True, requiere_cliente=True),
+           EntradaConfirmarComprobante, ["pagos"], _registrar_comprobante, escribe=True, requiere_cliente=True,
+           nivel_minimo="numero"),
         _h("consultar_incidentes",
            "Incidentes o cortes masivos activos en la zona del cliente identificado.",
-           SinArgumentos, ["soporte"], _incidentes, requiere_cliente=True),
+           SinArgumentos, ["soporte"], _incidentes, requiere_cliente=True, nivel_minimo="numero"),
         _h("crear_ticket",
            "Abre un ticket de soporte para el cliente identificado, con el diagnóstico hecho.",
-           EntradaTicket, ["soporte"], _crear_ticket, escribe=True, requiere_cliente=True),
+           EntradaTicket, ["soporte"], _crear_ticket, escribe=True, requiere_cliente=True, nivel_minimo="numero"),
         _h("consultar_ticket",
            "Estado de un ticket del cliente identificado.",
-           EntradaVerTicket, ["soporte"], _ver_ticket, requiere_cliente=True),
+           EntradaVerTicket, ["soporte"], _ver_ticket, requiere_cliente=True, nivel_minimo="numero"),
         _h("buscar_conocimiento",
            "Busca en los documentos del ISP (políticas de cortes y cobranza, planes y promociones vigentes, guías técnicas). "
            "Úsala para textos y procedimientos; para saldos, facturas o estado del servicio usa las herramientas del ERP. "

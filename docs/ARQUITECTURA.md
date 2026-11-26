@@ -83,8 +83,13 @@ conversacion, contacto)).esquemas()` entrega las herramientas al LLM y `.ejecuta
 un grafo LangGraph: `reglas → clasificar → agente | saludo | traspaso`.
 
 - **Reglas sin modelo:** pedir una persona o mencionar abogados/denuncias/Arcotel pasa a humano sin llamar al LLM.
-- **Router:** el modelo pequeño devuelve `{intencion, confianza, enojo}`. Va a humano si la intención es `humano`, hay
-  enojo, la confianza es menor que `LLM_CONFIANZA_MINIMA` o la respuesta no es un JSON válido. `deuda` y `pago` van
+- **Dos formas de avisar a una persona.** El bot **se calla** (`contactos.modo = humano`) solo si el cliente la pide,
+  está molesto o es un tema legal (o se agotó el límite mensual). En los demás casos (comprobante sospechoso, error
+  técnico, módulo no contratado, el agente necesita ayuda) la conversación queda **para revisión** (`traspaso_en` con
+  `modo = bot`), se avisa una sola vez y el bot sigue atendiendo. Ambas aparecen en la bandeja.
+- **Router:** el modelo pequeño devuelve `{intencion, confianza, enojo, pide_persona}`. `humano` sin pedir persona
+  responde que eso no se puede hacer; un JSON inválido responde el saludo. Con confianza menor que `LLM_CONFIANZA_MINIMA` no se pasa a humano: si
+  hay un tema reconocible lo atiende ese agente y, si no, se responde el saludo. `deuda` y `pago` van
   al agente de pagos. Un módulo que el ISP no contrató también pasa a humano. `otro` (saludos, «gracias») sigue con el
   agente que llevaba (`contactos.agente_activo`) o responde un saludo fijo con lo que ese ISP ofrece.
 - **Agentes:** bucle del modelo grande con las herramientas del gateway (más `pasar_a_humano`), máximo

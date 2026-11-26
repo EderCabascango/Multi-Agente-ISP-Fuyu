@@ -13,11 +13,15 @@ PASAR_A_HUMANO = {
     "type": "function",
     "function": {
         "name": "pasar_a_humano",
-        "description": "Transfiere la conversación a una persona del ISP. Úsala si el cliente está molesto, hace un "
-                       "reclamo o trata temas legales, pide algo que no puedes dar, o no sabes cómo ayudarlo.",
+        "description": "Avisa a una persona del ISP. Úsala si el cliente la pide, está molesto, hace un reclamo o trata temas "
+                       "legales, o hay algo que solo una persona puede resolver. Si él no la pidió, tú sigues atendiendo.",
         "parameters": {
             "type": "object",
-            "properties": {"motivo": {"type": "string", "description": "Por qué, en una frase, para la persona que atenderá"}},
+            "properties": {
+                "motivo": {"type": "string", "description": "Por qué, en una frase, para la persona que atenderá"},
+                "el_cliente_lo_pidio": {"type": "boolean", "description": "true solo si el cliente pidió o aceptó hablar con una "
+                                        "persona, está molesto o es un tema legal"},
+            },
             "required": ["motivo"], "additionalProperties": False,
         },
     },
@@ -27,7 +31,8 @@ PASAR_A_HUMANO = {
 @dataclass
 class ResultadoAgente:
     texto: str | None = None
-    traspaso: str | None = None  # motivo, si hay que pasar a una persona
+    traspaso: str | None = None  # motivo, si hay que avisar a una persona
+    lo_pidio: bool = False  # el cliente la pidió: el bot se calla
 
 
 def ejecutar_agente(
@@ -49,7 +54,8 @@ def ejecutar_agente(
         for llamada in r.herramientas:
             if llamada.nombre == "pasar_a_humano":
                 motivo = str(llamada.argumentos.get("motivo") or "El agente pidió ayuda humana")[:300]
-                return ResultadoAgente(texto=(r.texto or "").strip() or None, traspaso=motivo)
+                return ResultadoAgente(texto=(r.texto or "").strip() or None, traspaso=motivo,
+                                       lo_pidio=llamada.argumentos.get("el_cliente_lo_pidio") is True)
             resultado = gateway.ejecutar(llamada.nombre, llamada.argumentos)
             mensajes.append({"role": "tool", "tool_call_id": llamada.id, "content": resultado.a_texto()})
 
